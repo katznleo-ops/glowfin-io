@@ -4,6 +4,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #04121c; col
 [hidden] { display: none !important; }
 #sea { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 
+#veil { position: fixed; inset: 0; background: #04121c; opacity: 0; pointer-events: none; }
+#veil.lift { animation: lift .7s ease-out; }
+@keyframes lift { from { opacity: 1; } to { opacity: 0; } }
+
 #hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 1px 3px #000a; }
 #board { position: absolute; top: max(14px, env(safe-area-inset-top)); right: 16px; margin: 0; padding: 8px 12px 8px 4px; width: 216px; border-radius: 12px; background: #04121ca6; list-style: none; font-size: 14px; line-height: 1.5; }
 #board li { display: flex; gap: 8px; opacity: .85; }
@@ -20,7 +24,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #04121c; col
 #dash { position: absolute; left: 24px; bottom: 96px; width: 92px; height: 92px; border-radius: 50%; border: 2px solid #7ff0dd88; background: #0b3a4688; color: inherit; font-family: inherit; font-weight: 700; font-size: 16px; pointer-events: auto; touch-action: none; }
 
 #menu { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px; text-align: center;
-  background: radial-gradient(ellipse at center, #04121ce0 0%, #04121c99 45%, #04121c33 100%); transition: opacity .35s; }
+  background: radial-gradient(ellipse at center, #04121ce0 0%, #04121c99 45%, #04121c33 100%); transition: opacity .9s; }
 #menu.off { opacity: 0; pointer-events: none; visibility: hidden; transition: opacity .35s, visibility 0s .35s; }
 h1 { margin: 0; font-size: clamp(52px, 11vw, 104px); line-height: 1; letter-spacing: -.03em; color: #7ff0dd; text-shadow: 0 0 38px #2fd6bb88; }
 #tag, #result { margin: 10px 0 22px; font-size: 18px; }

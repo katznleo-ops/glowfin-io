@@ -22,6 +22,13 @@ function rules() {
     p.x = p.y = 0; p.mass = p.shown = 800; p.resize(); p.layPath(false);
     for (let i = 0; i < 600; i++) { p.want = p.ang + 1; w.step(1 / 60); }
     assert(!p.dead, 'coiling over yourself is safe');
+    // Steer a steady circle: the body must wind inwards behind the head.
+    const R = 190; p.x = R; p.y = 0; p.ang = p.want = Math.PI / 2; p.mass = p.shown = 800; p.resize(); p.layPath(false);
+    for (let i = 0; i < 900; i++) { const a = Math.atan2(p.y, p.x), d = Math.hypot(p.x, p.y); p.want = a + Math.PI / 2 + (d - R) / R * 2; w.step(1 / 60); }
+    const o = {}, ring = [0, 0.25, 0.5, 0.75, 1].map(u => { p.at(p.len * u, o); return Math.round(Math.hypot(o.x, o.y)); });
+    console.log('coil radius head to tail', ring.join(' '), 'thickness', p.r.toFixed(0));
+    assert(ring[1] < ring[0] - 8 && ring[2] < ring[1] - 8, 'coils tighten along the body');
+    p.x = p.y = 0; p.layPath(false);
     p.mass = 100; p.boostWanted = true; for (let i = 0; i < 60; i++) w.step(1 / 60);
     assert(p.mass < 100, 'boosting burns mass');
     p.boostWanted = false; for (let i = 0; i < 60 * 60 && !p.dead; i++) { p.want = 0; w.step(1 / 60); }

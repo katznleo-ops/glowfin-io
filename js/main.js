@@ -81,9 +81,9 @@
   const model = new Eel(3, 0, 0, 0, 14, skin, '');
   model.len = 205; model.r = 15;
   function preview() {
-    const t = world.time; model.skin = skin; model.px = []; model.py = []; model.first = 0;
+    const t = world.time; model.skin = skin; model.px = []; model.py = [];
     const wave = x => Math.sin(x * 0.022 - t * 3) * 14;
-    for (let x = -250; x <= 82; x += 9) { model.px.push(x); model.py.push(wave(x)); }
+    for (let x = 81; x >= -250; x -= 9) { model.px.push(x); model.py.push(wave(x)); }
     model.x = 90; model.y = wave(90); model.ang = model.want = Math.atan2(wave(96) - wave(90), 6);
     pg.setTransform(1, 0, 0, 1, 0, 0); pg.clearRect(0, 0, 560, 180); pg.setTransform(2, 0, 0, 2, 280, 90);
     Draw.eel(pg, model, t, null, 1);
@@ -99,15 +99,17 @@
     if (!ac) { const C = window.AudioContext || window.webkitAudioContext; if (C) ac = new C(); }
     if (ac && ac.state === 'suspended') ac.resume();
     me = world.spawnPlayer(name, skin); aim.ang = null; mouseDash = touchDash = dashBtn = false;
-    cam.x = me.x; cam.y = me.y; startedAt = world.time; state = 'play';
+    cam.x = me.x; cam.y = me.y; cam.zoom = Math.max(W / 1750, H / 985) * 0.72; veil(); startedAt = world.time; state = 'play';
     $('menu').classList.add('off'); $('hud').hidden = false; board();
   }
+  // Cover the camera's jump to a new spot.
+  function veil() { const v = $('veil'); v.classList.remove('lift'); void v.offsetWidth; v.classList.add('lift'); }
   function showResult() {
     const size = Math.floor(me.mass), record = size > best, s = Math.round(diedAt - startedAt);
     if (record) { best = size; store.set('best', best); }
     $('result').textContent = `${killer ? 'You swam into ' + (killer.name || 'a nameless eel') + '.' : 'You hit the scalding rim.'}\nSize ${size}, ${me.kills} takedown${me.kills === 1 ? '' : 's'}, ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} alive. ${record ? 'New best!' : 'Best ' + best + '.'}`;
     $('result').hidden = false; $('tag').hidden = true; $('play').textContent = 'Dive again';
-    $('menu').classList.remove('off'); $('hud').hidden = true; state = 'menu'; me = null; watch = null;
+    $('menu').classList.remove('off'); $('hud').hidden = true; state = 'menu'; me = null; watch = null; settle = 0;
   }
 
   /* ---------- HUD ---------- */
@@ -123,7 +125,7 @@
       i.textContent = n; s.textContent = e.name || 'nameless'; b.textContent = Math.floor(e.mass); if (e === me) li.className = 'me';
       li.style.color = Draw.SKINS[e.skin].fin; li.append(i, s, b); return li;
     }));
-    $('size').textContent = Math.floor(me.mass);
+    $('size').textContent = Math.floor(me.shown);
     $('rank').textContent = at >= 0 ? `Rank ${at + 1} of ${r.length}` : '';
     Draw.sonar(sg, 300, world, me.dead ? null : me);
   }
@@ -137,22 +139,25 @@
       if (v.type === 'eat' && v.eel === me) { eatSound(v.v); if (v.v > 20) toast('Lanternfish caught, +30'); }
       if (v.type === 'death') {
         const e = v.eel, o = {}, img = Draw.A.skins[e.skin].glow;
-        if (Math.hypot(e.x - cam.x, e.y - cam.y) < 2200) for (let d = 0; d < e.len; d += Math.max(24, e.len / 60)) { e.at(d, o); puff(o.x, o.y, img, 2, 130, e.r * 0.7); }
+        if (Math.hypot(e.x - cam.x, e.y - cam.y) < 2200) for (let d = 0; d < e.len; d += Math.max(24, e.len / 60)) { e.at(d, o); puff(o.x, o.y, img, 1, 70, e.r * 0.45); }
         if (e === me) { state = 'dying'; diedAt = world.time; killer = v.by; tone(320, 45, 0.7, 0.14, 'triangle'); }
         else if (v.by === me && me) { toast(`You took down ${e.name || 'a nameless eel'}`); tone(260, 780, 0.35, 0.09, 'triangle'); }
       }
     }
     world.events.length = 0;
   }
+  let settle = 1;
+  const nearest = () => world.eels.reduce((a, b) => !a || Math.hypot(b.x - cam.x, b.y - cam.y) < Math.hypot(a.x - cam.x, a.y - cam.y) ? b : a, null);
   function camera(dt) {
     let t = me;
-    if (!t) { if (!watch || watch.dead) watch = world.ranking()[2] || world.eels[0]; t = watch; }
+    if (!t) { if (!watch || watch.dead) { watch = nearest(); settle = 0; } t = watch; }
     if (!t) return;
     // Show a fixed area of sea whatever the window shape, widening as you grow.
     const base = Math.max(W / 1750, H / 985), z = base / (1 + (t.r - 12) / 34);
     cam.zoom += (z - cam.zoom) * (1 - Math.exp(-(me ? 2.5 : 1) * dt));
     if (t.dead) return;
-    const k = me ? 1 : 1 - Math.exp(-2.5 * dt);
+    settle = Math.min(1, settle + dt * 0.4);
+    const k = me ? 1 : 1 - Math.exp(-2.5 * settle * settle * dt);
     cam.x += (t.x - cam.x) * k; cam.y += (t.y - cam.y) * k;
   }
 
@@ -166,8 +171,8 @@
     bubbles += dt;
     if (bubbles > 0.05) { bubbles = 0; const o = {}; for (const e of world.eels) if (e.boosting && Math.hypot(e.x - cam.x, e.y - cam.y) < 1400) { e.at(e.len * Math.random(), o); puff(o.x, o.y, Draw.A.skins[e.skin].glow, 1, 40, 5); } }
     for (let i = parts.length - 1; i >= 0; i--) { const p = parts[i]; p.life -= dt * 1.1; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 1 - dt * 2; p.vy *= 1 - dt * 2; if (p.life <= 0) { parts[i] = parts[parts.length - 1]; parts.pop(); } }
-    if (state === 'dying' && world.time - diedAt > 1.5) showResult();
-    hudT += dt; if (hudT > 0.2) { hudT = 0; board(); }
+    if (state === 'dying' && world.time - diedAt > 1.9) showResult();
+    hudT += dt; if (hudT > 0.2) { hudT = 0; board(); } else if (me) $('size').textContent = Math.floor(me.shown);
   }
   function frame(now) {
     const raw = (now - last) / 1000; last = now;

@@ -1,7 +1,7 @@
 /* Glowfin drawing: seabed, plankton sprites and eels. */
 (function () {
   'use strict';
-  const { TAU, WORLD_R, clamp, taper } = Sim;
+  const { TAU, WORLD_R, clamp, taper, dissolveAt } = Sim;
 
   // bands: body colours repeated from the head down; spot: glowing spots; fin: membrane.
   const SKINS = [
@@ -54,12 +54,27 @@
     g.putImageData(im, 0, 0); return c;
   }
 
+  // Body colours at LEVELS brightnesses: subdued when cruising, near white-hot when dashing.
+  const LEVELS = 10;
+  function tones(s) {
+    return Array.from({ length: LEVELS }, (_, l) => {
+      const q = l / (LEVELS - 1), lit = c => q < 0.35 ? mix(mix(c, '#0a1d2b', 0.36), c, q / 0.35) : mix(c, s.spot, (q - 0.35) * 0.8);
+      return s.bands.map(b => [0, 1].map(alt => {
+        const c = mix(lit(b), '#06131f', alt * 0.09);
+        return [mix(c, '#06131f', 0.18 * (1 - q)), c, mix(c, '#ffffff', 0.09 + q * 0.12), mix(c, '#ffffff', 0.17 + q * 0.38)];
+      }));
+    });
+  }
+
   const A = {
-    skins: SKINS.map(s => ({ ...s, membrane: mix(s.fin, '#0a2433', 0.66), tones: s.bands.map(b => [mix(b, '#06131f', 0.16), b, mix(b, '#ffffff', 0.13), mix(b, '#ffffff', 0.25)]), food: [0, 1, 2, 3].map(f => planktonSprite(s.fin, f)), glow: glowSprite(s.fin), dot: glowSprite(s.spot) })),
+    skins: SKINS.map(s => ({ ...s, membrane: mix(s.fin, '#0a2433', 0.66), tones: tones(s), food: [0, 1, 2, 3].map(f => planktonSprite(s.fin, f)), glow: glowSprite(s.fin), dot: glowSprite(s.spot) })),
     food: HUES.map(h => [0, 1, 2, 3].map(f => planktonSprite(h, f))),
     glows: HUES.map(glowSprite), bed: seabed()
   };
-  const flakes = Array.from({ length: 70 }, () => ({ x: Math.random(), y: Math.random(), z: 0.35 + Math.random() * 0.5 }));
+  const flakes = Array.from({ length: 110 }, () => {
+    const q = Math.pow(Math.random(), 2.5);
+    return { x: Math.random(), y: Math.random(), z: 0.3 + q * 0.5, s: 2 + q * 24, c: (Math.random() * HUES.length) | 0 };
+  });
 
   const N = 4096, X = new Float32Array(N), Y = new Float32Array(N), W = new Float32Array(N), P = { x: 0, y: 0 };
 
@@ -79,10 +94,12 @@
 
   // view: {x0,y0,x1,y1} world rectangle, or null to draw everything.
   function eel(g, e, time, view, alpha) {
-    const sk = A.skins[e.skin], r = e.r, step = Math.max(6, r * 0.5), n = Math.min(N - 1, Math.floor(e.len / step));
+    const sk = A.skins[e.skin], r = e.r, step = Math.max(5, r * 0.36), gone = e.dead ? time - e.diedAt : -1, n = Math.min(N - 1, Math.floor(e.len / step));
     for (let i = 0; i <= n; i++) {
       const d = i * step; e.at(d, P); X[i] = P.x; Y[i] = P.y;
-      W[i] = r * taper(d, e.len) * (1 + 0.12 * e.gulp * Math.exp(-Math.pow((d - r * 2) / (r * 1.6), 2)));
+      let fat = 1;
+      for (const b of e.bulges) { const q = (d - b) / (r * 1.5); if (q > -2.5 && q < 2.5) fat += 0.13 * Math.exp(-q * q) * Math.min(1, b / (r * 3)) * (1 - b / 900); }
+      W[i] = r * taper(d, e.len) * fat;
     }
     for (let i = 0; i <= n; i++) {
       const u = Math.max(0, i - 1), v = Math.min(n, i + 1), dx = X[v] - X[u], dy = Y[v] - Y[u], q = Math.hypot(dx, dy) || 1;
@@ -94,8 +111,8 @@
 
     if (e.glow > 0.03) {
       g.globalCompositeOperation = 'lighter'; g.lineCap = 'round'; g.strokeStyle = sk.fin;
-      for (const [w, a] of [[3.6, 0.07], [2.8, 0.11]]) {
-        g.globalAlpha = alpha * e.glow * a * (0.85 + 0.15 * Math.sin(time * 18)); g.lineWidth = r * w;
+      for (const [w, a] of [[7, 0.03], [6.2, 0.035], [5.4, 0.04], [4.6, 0.05], [3.9, 0.06], [3.2, 0.08], [2.6, 0.1]]) {
+        g.globalAlpha = alpha * e.glow * a * (0.7 + 0.3 * Math.sin(time * 11)) * (e.dead ? Math.max(0, 1 - gone * 3) : 1); g.lineWidth = r * w;
         g.beginPath(); let pen = false;
         for (let i = 0; i <= n; i++) { if (!seen(i)) { pen = false; continue; } if (pen) g.lineTo(X[i], Y[i]); else { g.moveTo(X[i], Y[i]); pen = true; } }
         g.stroke();
@@ -104,7 +121,7 @@
     }
 
     // Tail fin
-    if (n > 4 && seen(n)) {
+    if (n > 4 && seen(n) && gone < dissolveAt(1)) {
       const a = Math.atan2(Y[n] - Y[n - 3], X[n] - X[n - 3]) + Math.sin(time * 5 + e.id) * 0.25;
       g.save(); g.translate(X[n], Y[n]); g.rotate(a); g.fillStyle = sk.fin; g.globalAlpha = alpha * 0.6;
       g.beginPath(); g.moveTo(-r * 0.4, 0); g.quadraticCurveTo(r * 0.7, -r * 0.9, r * 1.7, -r * 0.55); g.quadraticCurveTo(r * 1.1, 0, r * 1.7, r * 0.55); g.quadraticCurveTo(r * 0.7, r * 0.9, -r * 0.4, 0); g.fill();
@@ -115,25 +132,40 @@
     for (let b = Math.ceil(n / 2) * 2 - 2; b >= 0; b -= 2) {
       const a = Math.min(n, b + 2);
       if (!seen(a) && !seen(b)) continue;
-      // Opaque layers, each reaching one sample back, leave no seams between chunks.
-      const back = Math.min(n, a + 1), tone = sk.tones[(b >> 2) % sk.tones.length];
+      const hot = e.glow * (0.72 + 0.28 * Math.sin(time * 13 - b * 0.22)), lv = Math.round(clamp(hot, 0, 1) * (LEVELS - 1));
+      const tone = sk.tones[lv][(b >> 2) % sk.bands.length][(b >> 1) & 1];
+      const back = Math.min(n, a + 1), over = Math.min(n, a + 2);
+      if (e.dead) {
+        const q = clamp((gone - dissolveAt(b / n)) / 0.6, 0, 1);
+        if (q >= 1) continue;
+        if (q > 0) {      // this piece has come loose: a soft bead that drifts, shrinks and glows out
+          const h = Math.abs(Math.sin(b * 12.9 + e.id) * 43758.5) % 1, m = q * q * (3 - 2 * q), far = r * 1.5 * m, w = W[b] * (1 - m * 0.8);
+          const x = X[a] + Math.cos(h * TAU) * far, y = Y[a] + Math.sin(h * TAU) * far;
+          for (let j = 0; j < 4; j++) { g.globalAlpha = alpha * (1 - m); g.fillStyle = tone[j]; g.beginPath(); g.arc(x, y, w * [0.96, 0.8, 0.52, 0.27][j], 0, TAU); g.fill(); }
+          g.globalAlpha = alpha * Math.sin(Math.PI * q) * 0.45; g.drawImage(sk.glow, x - w * 1.8, y - w * 1.8, w * 3.6, w * 3.6);
+          g.globalAlpha = alpha; continue;
+        }
+      }
+      // Opaque layers reaching back over the previous piece, so no seams show.
       g.fillStyle = sk.membrane; strip(g, back, b, 1.26, time * 7);
       g.fillStyle = '#04141f'; strip(g, back, b, 1.06);
-      for (let q = 0; q < 4; q++) { g.fillStyle = tone[q]; strip(g, back, b, [0.96, 0.8, 0.52, 0.27][q]); }
+      for (let j = 0; j < 4; j++) { g.fillStyle = tone[j]; strip(g, over, b, [0.96, 0.8, 0.52, 0.27][j]); }
     }
     // Light organs along the spine; a pulse runs down them while dashing.
-    for (let i = Math.floor((n - 1) / 4) * 4; i >= 4; i -= 4) {
-      if (!seen(i)) continue;
-      const puls = 0.55 + 0.25 * Math.sin(time * 2.2 - i * 0.22) + e.glow * 0.5 * Math.max(0, Math.sin(time * 16 - i * 0.45));
-      const s = W[i] * 1.25 * (0.8 + 0.3 * puls);
+    for (let i = Math.floor((n - 1) / 6) * 6; i >= 6; i -= 6) {
+      if (!seen(i) || (e.dead && gone > dissolveAt(i / n))) continue;
+      const puls = 0.3 + 0.1 * Math.sin(time * 1.8 - i * 0.16) + e.glow * (0.35 + 0.6 * Math.max(0, Math.sin(time * 13 - i * 0.22)));
+      const s = W[i] * (0.95 + 1.1 * puls * (0.3 + e.glow * 0.7));
       g.globalAlpha = alpha * Math.min(1, puls); g.drawImage(sk.dot, X[i] - s / 2, Y[i] - s / 2, s, s);
     }
     g.globalAlpha = alpha;
-    if (seen(0)) head(g, e, sk, r, time, alpha);
+    const left = e.dead ? 1 - clamp(gone / 0.45, 0, 1) : 1;
+    if (seen(0) && left > 0) head(g, e, sk, r * (0.4 + 0.6 * left), time, alpha * left);
     g.globalAlpha = 1;
   }
 
   function head(g, e, sk, r, time, alpha) {
+    const face = sk.tones[Math.round(clamp(e.glow * (0.8 + 0.2 * Math.sin(time * 13)), 0, 1) * (LEVELS - 1))][0][0][1];
     const look = clamp(Sim.angDiff(e.ang, e.want), -1, 1), flap = Math.sin(time * (5 + e.glow * 12) + e.id) * 0.18 + e.glow * 0.5;
     g.save(); g.translate(e.x, e.y); g.rotate(e.ang);
     // Pectoral fins
@@ -146,14 +178,14 @@
     g.globalAlpha = alpha;
     // Lure
     const lx = r * 2.35, ly = r * (look * 0.75 + Math.sin(time * 3 + e.id) * 0.18);
-    g.strokeStyle = sk.bands[0]; g.lineWidth = Math.max(1.5, r * 0.13); g.lineCap = 'round';
+    g.strokeStyle = face; g.lineWidth = Math.max(1.5, r * 0.13); g.lineCap = 'round';
     g.beginPath(); g.moveTo(r * 0.4, 0); g.quadraticCurveTo(r * 1.7, -ly * 0.4, lx, ly); g.stroke();
     const ls = r * (1.5 + 0.2 * Math.sin(time * 4 + e.id) + e.glow * 0.5); g.drawImage(sk.dot, lx - ls / 2, ly - ls / 2, ls, ls);
     // Long wedge of a snout
     const q = r * (1 + 0.08 * e.gulp);
     const skull = k => { g.beginPath(); g.moveTo(-q * 0.95, -q * 0.93 * k); g.bezierCurveTo(-q * 0.1, -q * 1.22 * k, q * 1.0, -q * 0.85 * k, q * 1.32 * k, -q * 0.2 * k); g.quadraticCurveTo(q * 1.42 * k, 0, q * 1.32 * k, q * 0.2 * k); g.bezierCurveTo(q * 1.0, q * 0.85 * k, -q * 0.1, q * 1.22 * k, -q * 0.95, q * 0.93 * k); g.closePath(); };
     g.fillStyle = '#03101acc'; skull(1.07); g.fill();
-    g.fillStyle = sk.bands[0]; skull(0.97); g.fill();
+    g.fillStyle = face; skull(0.97); g.fill();
     g.fillStyle = '#ffffff24'; g.beginPath(); g.ellipse(q * 0.1, 0, q * 0.95, q * 0.42, 0, 0, TAU); g.fill();
     g.fillStyle = '#03101a88'; for (const s of [-1, 1]) { g.beginPath(); g.arc(q * 1.12, s * q * 0.16, q * 0.06, 0, TAU); g.fill(); }
     // Dark glossy eyes with a glowing iris, set on the sides
@@ -178,11 +210,13 @@
     g.fillStyle = A.pattern; g.fillRect(view.x0, view.y0, hw * 2, hh * 2);
 
     // Marine snow drifts slower than the seabed for depth
-    g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#9fd8dc';
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'lighter';
+    const wrap = (v, m) => ((v % m) + m) % m - 40;
     for (const f of flakes) {
-      const px = (((f.x * w - cam.x * z * f.z + t * 6) % w) + w) % w, py = (((f.y * h - cam.y * z * f.z + t * 9) % h) + h) % h;
-      g.globalAlpha = f.z * 0.28; g.fillRect(px, py, 2.4 * f.z * h / 900 + 0.6, 2.4 * f.z * h / 900 + 0.6);
+      const s = f.s * Math.max(w / 1600, h / 900), px = wrap(f.x * 9e3 - cam.x * z * f.z + t * 6, w + 80), py = wrap(f.y * 9e3 - cam.y * z * f.z + t * 9, h + 80);
+      g.globalAlpha = 0.34 - f.s * 0.0085; g.drawImage(A.glows[f.c], px - s, py - s, s * 2, s * 2);
     }
+    g.globalCompositeOperation = 'source-over';
     g.globalAlpha = 1; cam2();
 
     // The scalding rim
@@ -193,10 +227,14 @@
     }
 
     g.globalCompositeOperation = 'lighter';
+    const ease = q => 1 - Math.pow(1 - q, 3);
     const drawFood = (f, x, y, k) => {
-      const s = (f.loot ? 30 + Math.min(34, Math.sqrt(f.v) * 9) : 24 + Math.min(20, f.v * 7)) * k * (0.92 + 0.14 * Math.sin(t * 3 + f.seed));
+      const age = clamp((t - f.born) / 0.6, 0, 1); if (age <= 0) return;
+      const grow = ease(age);
+      if (f.sx !== undefined) { const m = ease(clamp((t - f.born) / 0.9, 0, 1)); x = f.sx + (x - f.sx) * m; y = f.sy + (y - f.sy) * m; }
+      const s = (9 + Math.min(52, Math.sqrt(f.v) * (f.loot ? 13 : 19))) * k * grow * (0.92 + 0.14 * Math.sin(t * 3 + f.seed));
       const set = f.hue < 0 ? A.skins[-1 - f.hue].food : A.food[f.hue], a = f.seed + t * 0.4 * (f.seed % 2 < 1 ? 1 : -1), c = Math.cos(a) * z, sn = Math.sin(a) * z;
-      g.globalAlpha = Math.min(1, (t - f.born) * 2.5) * (0.78 + 0.22 * Math.sin(t * 2.4 + f.seed * 3));
+      g.globalAlpha = age * (f.loot ? 0.62 : 1) * (0.78 + 0.22 * Math.sin(t * 2.4 + f.seed * 3));
       g.setTransform(c, sn, -sn, c, w / 2 + (x - cam.x) * z, h / 2 + (y - cam.y) * z);
       g.drawImage(set[(f.seed | 0) & 3], -s, -s, s * 2, s * 2);
     };
@@ -205,8 +243,8 @@
       drawFood(f, f.x + Math.sin(t * 0.9 + f.seed) * 5, f.y + Math.cos(t * 0.7 + f.seed * 2) * 5, 0.78);
     }
     for (const f of world.eating) {
-      const e = f.by, k = f.t * f.t; if (e.dead) continue;
-      drawFood(f, f.x + (e.x + Math.cos(e.ang) * e.r - f.x) * k, f.y + (e.y + Math.sin(e.ang) * e.r - f.y) * k, 0.78 * (1 - k * 0.5));
+      const e = f.by, k = f.t * f.t * (3 - 2 * f.t); if (e.dead) continue;
+      drawFood(f, f.x + (e.x + Math.cos(e.ang) * e.r - f.x) * k, f.y + (e.y + Math.sin(e.ang) * e.r - f.y) * k, 0.78 * (1 - k * 0.75));
     }
     cam2();
     for (const q of world.darters) {
@@ -218,6 +256,7 @@
     g.globalCompositeOperation = 'source-over';
 
     const list = world.eels.slice().sort((a, b) => (a.isPlayer - b.isPlayer) || a.mass - b.mass);
+    for (const e of world.fading) eel(g, e, t, view, 1);
     for (const e of list) eel(g, e, t, view, clamp(e.age * 2, 0, 1));
 
     g.globalCompositeOperation = 'lighter';
@@ -241,11 +280,11 @@
     g.beginPath(); g.arc(m, m, m - 4, 0, TAU); g.fill(); g.stroke();
     g.beginPath(); g.arc(m, m, (m - 4) / 2, 0, TAU); g.stroke();
     g.fillStyle = '#8fd9d4';
-    for (const e of world.eels) if (!e.isPlayer) { g.globalAlpha = 0.6; const s = 1.5 + e.r / 18; for (let i = e.px.length - 1; i >= e.first; i -= 22) g.fillRect(m + e.px[i] * k - s / 2, m + e.py[i] * k - s / 2, s, s); }
+    for (const e of world.eels) if (!e.isPlayer) { g.globalAlpha = 0.6; const s = 1.5 + e.r / 18; for (let i = 0; i < e.px.length; i += 22) g.fillRect(m + e.px[i] * k - s / 2, m + e.py[i] * k - s / 2, s, s); }
     g.globalAlpha = 1;
     if (me) {
       g.strokeStyle = '#ffd36b'; g.lineWidth = 3; g.beginPath(); g.moveTo(m + me.x * k, m + me.y * k);
-      for (let i = me.px.length - 1; i >= me.first; i -= 8) g.lineTo(m + me.px[i] * k, m + me.py[i] * k);
+      for (let i = 0; i < me.px.length; i += 8) g.lineTo(m + me.px[i] * k, m + me.py[i] * k);
       g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.arc(m + me.x * k, m + me.y * k, 5, 0, TAU); g.fill();
     }
   }

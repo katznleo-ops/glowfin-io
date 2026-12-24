@@ -17,6 +17,7 @@ M turns sound off and on.
 ## Rules
 
 - If your head touches another eel, you die. Crossing your own body is safe.
+- Nose to nose, you always win.
 - The glowing rim of the arena is deadly.
 - Dashing burns size and leaves a trail of food.
 - Dead eels turn into a rich trail of plankton.

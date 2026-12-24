@@ -36,26 +36,47 @@ function rules() {
   }
 }
 
+// Meeting nose to nose: the player survives, whoever is bigger.
+function headOn() {
+  for (const [mass, off] of [[20, 0], [900, 0], [900, 9], [5000, -9]]) {
+    const w = new World({ bots: 0, food: 0 }), p = w.spawnPlayer('p', 0), Eel = p.constructor;
+    p.x = -150; p.y = off; p.ang = p.want = 0; p.age = 5; p.layPath(false);
+    const o = w.add(new Eel(999, 150, 0, Math.PI, mass, 1, 'o')); o.age = 5; o.layPath(false);
+    for (let i = 0; i < 90 && !o.dead && !p.dead; i++) w.step(1 / 60);
+    assert(o.dead && !p.dead && p.kills === 1, `player wins head-on against size ${mass}`);
+  }
+}
+// A dash fades out over a second or so instead of stopping dead.
+function glide() {
+  const w = new World({ bots: 0, food: 0 }), p = w.spawnPlayer('p', 0); p.x = -2000; p.y = 0; p.ang = p.want = 0; p.mass = 200;
+  p.boostWanted = true; for (let i = 0; i < 60; i++) w.step(1 / 60);
+  p.boostWanted = false; const v = [p.speed]; for (let i = 1; i <= 90; i++) { w.step(1 / 60); if (i % 30 === 0) v.push(p.speed); }
+  console.log('speed after letting go, every 0.5s:', v.map(Math.round).join(' '));
+  assert(v[1] > 380 && v[3] < 300);
+}
+
 // Population stays stable, bots mostly avoid walls, and giants can emerge.
 function ecosystem() {
   const w = new World(), mins = 5, n = mins * 3600, modes = {}, log = [];
-  let worst = 0, total = 0, life = 0, dead = 0;
+  let worst = 0, total = 0, life = 0, dead = 0, boosting = 0, coils = 0, shut = 0, coilKills = 0, seen = 0;
   for (let i = 0; i < n; i++) {
     const t = process.hrtime.bigint(); w.step(1 / 60);
     const ms = Number(process.hrtime.bigint() - t) / 1e6;
     worst = Math.max(worst, ms); total += ms;
+    for (const e of w.eels) { seen++; if (e.boosting) boosting++; if (e.ai.mode === 'coil') { coils++; if (e.ai.shut) shut++; } }
     for (const v of w.events) if (v.type === 'death') {
+      if (v.by && v.by.ai.mode === 'coil' && v.by.ai.target === v.eel.id) coilKills++;
       const k = v.eel.ai.mode + (v.eel.boosting ? '+boost' : ''); modes[k] = (modes[k] || 0) + 1; life += v.eel.age; dead++;
     }
     w.events.length = 0;
     if (i % 3600 === 3599) { const r = w.ranking(); log.push(`${(i + 1) / 3600}m deaths ${w.stats.deaths} top ${r.slice(0, 6).map(e => e.mass | 0)} median ${r[r.length >> 1].mass | 0}`); }
   }
-  console.log(log.join('\n') + `\ndeaths while ${JSON.stringify(modes)}, mean life ${(life / dead).toFixed(0)}s, wall ${w.stats.wall}, food ${w.food.length}, step avg ${(total / n).toFixed(2)}ms worst ${worst.toFixed(1)}ms\n`);
+  console.log(log.join('\n') + `\ndeaths while ${JSON.stringify(modes)}, mean life ${(life / dead).toFixed(0)}s, boosting ${(100 * boosting / seen).toFixed(0)}% of time, circling ${(100 * coils / seen).toFixed(1)}% (closed ${(100 * shut / (coils || 1)).toFixed(0)}% of that), ${coilKills} circled to death, wall ${w.stats.wall}, food ${w.food.length}, step avg ${(total / n).toFixed(2)}ms worst ${worst.toFixed(1)}ms\n`);
   assert(w.eels.length > 40 && w.stats.deaths > mins * 4 && w.stats.wall <= w.stats.deaths * 0.2);
   for (const e of w.eels) assert(Number.isFinite(e.x + e.y + e.mass));
 }
 
-const parts = { rules, ecosystem };
+const parts = { rules: () => { rules(); headOn(); glide(); }, ecosystem };
 if (parts[process.argv[2]]) parts[process.argv[2]]();
 else {
   // Independent parts, run side by side.

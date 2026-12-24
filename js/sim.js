@@ -9,6 +9,8 @@
   const DRAG = 0.6;             // 0: body retraces the head's path, 1: drags like a loose rope
   const SPEED = 260;
   const BOOST_SPEED = 700;
+  const SPEED_UP = 13;          // how quickly a dash kicks in
+  const SLOW_DOWN = 2.1;        // how quickly it fades: lower glides for longer
   const START_MASS = 16;
   const MIN_BOOST_MASS = 12;
   const MAX_R = 46;
@@ -199,7 +201,7 @@
         skill: rand(0.45, 1), aggro: Math.pow(Math.random(), 1.4), greed: rand(0.5, 1.4),
         think: Math.random() * 0.1, plan: Math.random() * 0.4, lapse: 0,
         mode: 'graze', gx: 0, gy: 0, target: 0, until: 0, rest: rand(2, 8), spin: Math.random() < 0.5 ? 1 : -1,
-        sway: Math.random() * 10, rush: false
+        sway: Math.random() * 10, rush: false, wind: rand(0.5, 2), tired: false, shut: 0
       };
       return this.add(e);
     }
@@ -264,27 +266,32 @@
     }
 
     /* ---------- bot brains ---------- */
+    hunters(o) {
+      let n = 0;
+      for (const e of this.eels) if (e.ai && e.ai.target === o.id && (e.ai.mode === 'cut' || e.ai.mode === 'coil')) n++;
+      return n;
+    }
     planBot(e) {
       const ai = e.ai, t = this.time;
       if (Math.random() < 0.03 * (1 - ai.skill)) ai.lapse = t + rand(0.15, 0.45);
       if ((ai.mode === 'cut' || ai.mode === 'coil') && t < ai.until && this.byId.has(ai.target)) return;
-      if (ai.mode === 'cut' || ai.mode === 'coil') ai.rest = t + rand(8, 24) * (e.mass > 1200 ? 2 : 1) * (1.3 - ai.aggro);
+      if (ai.mode === 'cut' || ai.mode === 'coil') ai.rest = t + rand(7, 18) * (1.3 - ai.aggro);
       ai.mode = 'graze'; ai.rush = false;
 
-      if (t > ai.rest && e.mass > 40 && Math.random() < 0.06 + ai.aggro * 0.4) {
+      if (t > ai.rest && e.mass > 40 && Math.random() < 0.08 + ai.aggro * 0.4) {
         let best = null, bs = 0;
         for (const o of this.eels) {
-          if (o === e || o.age < 4) continue;
+          if (o === e || o.age < 4 || (o.isPlayer && this.hunters(o) >= 2)) continue;
           const d = Math.hypot(o.x - e.x, o.y - e.y);
-          if (d > 620) continue;
-          const s = (1 - d / 700) * (0.6 + Math.random()) * (o.mass > 30 ? 1 : 0.4);
+          if (d > 700) continue;
+          const s = (1 - d / 800) * (0.6 + Math.random()) * (o.mass > 30 ? 1 : 0.4);
           if (s > bs) { bs = s; best = o; }
         }
         if (best) {
           const d = Math.hypot(best.x - e.x, best.y - e.y);
           ai.target = best.id;
-          if (e.len > 1500 && best.len < e.len * 0.5 && d < 480 && Math.random() < 0.6) {
-            ai.mode = 'coil'; ai.until = t + rand(7, 13);
+          if (e.len > 800 && best.len < e.len * 0.6 && d < 620 && Math.random() < 0.8) {
+            ai.mode = 'coil'; ai.until = t + rand(8, 14); ai.began = t; ai.swept = 0; ai.bearing = Math.atan2(e.y - best.y, e.x - best.x);
             const c = Math.cos(e.ang) * (best.y - e.y) - Math.sin(e.ang) * (best.x - e.x);
             ai.spin = c > 0 ? 1 : -1;
             return;
@@ -315,7 +322,9 @@
         }
         ai.gx = f.x; ai.gy = f.y;
         const d = Math.hypot(f.x - e.x, f.y - e.y);
-        ai.rush = this.fsum[bc] > 45 && d > 130 && e.mass > 24 && this.fsum[bc] * ai.greed > e.mass * 0.03;
+        // Sprint for remains and good patches, harder when others are racing for them.
+        const prize = this.fsum[bc] * ai.greed, cost = d / BOOST_SPEED * (6.5 + e.mass * 0.007);
+        ai.rush = d > 70 && e.mass > 18 && prize > Math.max(15, cost * 3);
       } else { ai.gx = 0; ai.gy = 0; }
     }
 
@@ -333,12 +342,19 @@
         boost = d < 420 && e.mass > 30; weight = 1.5;
         if (d > 650) ai.until = 0;
       } else if (ai.mode === 'coil' && tgt) {
-        const dx = e.x - tgt.x, dy = e.y - tgt.y, d = Math.hypot(dx, dy);
-        const left = clamp((ai.until - t) / 10, 0, 1);
-        const ring = clamp(e.len / TAU * 0.8, 110, 330) * (0.5 + 0.5 * left) + tgt.r;
-        goal = Math.atan2(dy, dx) + ai.spin * (Math.PI / 2 + clamp((d - ring) / ring, -0.8, 1.1));
-        boost = d < ring * 2 && tgt.boosting; weight = 1.6;
-        if (d > 700) ai.until = 0;
+        // Circle where the target is heading: sprint the first lap shut, then
+        // tighten the ring until they run out of room.
+        const cx = tgt.x + Math.cos(tgt.ang) * tgt.speed * 0.25, cy = tgt.y + Math.sin(tgt.ang) * tgt.speed * 0.25;
+        const dx = e.x - cx, dy = e.y - cy, d = Math.hypot(dx, dy), at = Math.atan2(dy, dx);
+        ai.swept += angDiff(ai.bearing, at) * ai.spin; ai.bearing = at;
+        const closed = ai.swept > TAU * 0.8, wide = clamp(e.len / TAU * 0.8, 105, 300) + tgt.r;
+        if (closed && !ai.shut) ai.shut = t;
+        if (!closed) ai.shut = 0;
+        const ring = Math.max(e.r * 2.2 + tgt.r + 25, wide * (closed ? 1 - 0.09 * (t - ai.shut) : 1));
+        goal = at + ai.spin * (Math.PI / 2 + clamp((d - ring) / ring * 1.4, -0.8, 1.1));
+        boost = e.mass > 60 && (!closed || tgt.boosting); weight = 1.8;
+        if (!closed && t - ai.began > 6) ai.until = 0;       // they got away
+        if (d > 800) ai.until = 0;
       } else {
         goal += Math.sin(t * 1.3 + ai.sway) * 0.22;
       }
@@ -350,8 +366,8 @@
         if (dx * dx + dy * dy < 270400) near.push(o);
       }
       // Try a fan of headings and roll each one forward.
-      const dull = t < ai.lapse, v = boost ? BOOST_SPEED : SPEED, w = turnFor(e.r);
-      const reach = (180 + e.r * 8) * (0.65 + 0.5 * ai.skill) * (boost ? 1.5 : 1) * (dull ? 0.35 : 1);
+      const dull = t < ai.lapse, v = boost ? BOOST_SPEED : Math.max(SPEED, e.speed * 0.8), w = turnFor(e.r);
+      const reach = (180 + e.r * 8) * (0.65 + 0.5 * ai.skill) * (boost ? 1.5 : 1 + (v / SPEED - 1) * 0.3) * (dull ? 0.35 : 1);
       const step = 15 + e.r * 0.45, steps = Math.ceil(reach / step), h = step / v;
       const hard = e.r * 0.55 + 4, margin = e.r * 0.4 + 14 + 22 * ai.skill;
       let bestA = e.want, bestS = -1e9, bestFree = 0;
@@ -366,9 +382,11 @@
           if (gp < hard) { free = (s - 1) / steps; break; }
           if (gp < hard + margin) soft += (1 - (gp - hard) / margin) * 0.7 / (s + 1);
           if (!dull) for (const o of near) {
-            const ot = Math.min(h * s, 0.9), ox = o.x + Math.cos(o.ang) * o.speed * ot, oy = o.y + Math.sin(o.ang) * o.speed * ot;
-            const lim = o.r + e.r + 24, dx = ox - x, dy = oy - y;
-            if (dx * dx + dy * dy < lim * lim) soft += (ai.mode === 'cut' && o === tgt ? 0.35 : 1.1) / Math.sqrt(s);
+            // Everything between a rival's nose now and then will be body.
+            const ca = Math.cos(o.ang), sa = Math.sin(o.ang), run = o.speed * Math.min(h * s, 0.8);
+            const along = clamp((x - o.x) * ca + (y - o.y) * sa, 0, run);
+            const lim = o.r + e.r + 26, dx = o.x + ca * along - x, dy = o.y + sa * along - y, d2 = dx * dx + dy * dy;
+            if (d2 < lim * lim) soft += (ai.mode !== 'graze' && o === tgt ? 0.3 : 1.5) * (1.3 - Math.sqrt(d2) / lim) / Math.sqrt(s);
           }
         }
         const score = Math.cos(angDiff(goal, a)) * weight - (free < 1 ? 2 + (1 - free) * 9 : 0) - soft * 1.6 - Math.abs(k) * 0.03;
@@ -384,6 +402,8 @@
           if (d < 230 && (dx * Math.cos(o.ang) + dy * Math.sin(o.ang)) / (d || 1) > 0.3) { boost = true; break; }
         }
       }
+      // Food sprints come in bursts: run out of breath, cruise, go again.
+      if (ai.mode === 'graze' && ai.tired) boost = false;
       e.boostWanted = boost;
     }
 
@@ -393,7 +413,10 @@
       const t = this.time;
       for (const e of this.eels) {
         if (!e.ai) continue;
-        e.ai.plan -= dt; e.ai.think -= dt;
+        const ai = e.ai;
+        ai.plan -= dt; ai.think -= dt;
+        ai.wind = clamp(ai.wind + (e.boosting ? -dt : dt * 0.45), 0, 2.2);
+        if (ai.wind <= 0) ai.tired = true; else if (ai.wind > 0.9) ai.tired = false;
         if (e.ai.plan <= 0) { e.ai.plan = rand(0.25, 0.5); this.planBot(e); }
         if (e.ai.think <= 0) { e.ai.think = 0.035 + 0.06 * (1 - e.ai.skill); this.thinkBot(e); }
       }
@@ -409,6 +432,15 @@
         const nx = e.x + Math.cos(e.ang) * e.r * 0.35, ny = e.y + Math.sin(e.ang) * e.r * 0.35;
         if (this.gap(nx, ny, e.id) < e.r * 0.5) hits.push([e, this.byId.get(this.hitId) || null]);
       }
+      // Nose to nose, the player always wins.
+      const p = this.player;
+      if (p && !p.dead) for (const o of this.eels) {
+        if (o === p || !this.headOn(p, o)) continue;
+        const mine = hits.findIndex(h => h[0] === p && h[1] === o), theirs = hits.findIndex(h => h[0] === o);
+        if (mine < 0 && theirs < 0) continue;
+        if (theirs < 0) hits.push([o, p]); else hits[theirs][1] = p;
+        if (mine >= 0) hits.splice(mine, 1);
+      }
       if (hits.length) {
         for (const [e, by] of hits) this.kill(e, by);
         this.eels = this.eels.filter(e => !e.dead);
@@ -421,11 +453,18 @@
       for (let i = 0; i < 5 && this.food.length < this.foodTarget; i++) this.spawnFood();
     }
 
+    headOn(a, b) {
+      const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1;
+      const ca = Math.cos(a.ang), sa = Math.sin(a.ang), cb = Math.cos(b.ang), sb = Math.sin(b.ang);
+      // Close together, each with the other in front of it.
+      return d < (a.r + b.r) * 1.25 + 6 && (dx * ca + dy * sa) / d > 0.35 && -(dx * cb + dy * sb) / d > 0.35;
+    }
+
     move(e, dt) {
       e.age += dt;
       e.boosting = e.boostWanted && e.mass > MIN_BOOST_MASS;
-      e.speed += ((e.boosting ? BOOST_SPEED : SPEED) - e.speed) * (1 - Math.exp(-13 * dt));
-      e.glow += ((e.boosting ? 1 : 0) - e.glow) * (1 - Math.exp(-8 * dt));
+      e.speed += ((e.boosting ? BOOST_SPEED : SPEED) - e.speed) * (1 - Math.exp(-(e.boosting ? SPEED_UP : SLOW_DOWN) * dt));
+      e.glow += ((e.boosting ? 1 : 0) - e.glow) * (1 - Math.exp(-(e.boosting ? 8 : 2.8) * dt));
       e.gulpTo *= Math.exp(-5 * dt); e.gulp += (e.gulpTo - e.gulp) * (1 - Math.exp(-12 * dt));
       for (let i = e.bulges.length - 1; i >= 0; i--) if ((e.bulges[i] += (260 + e.r * 9) * dt) > Math.min(e.len, 900)) e.bulges.splice(i, 1);
       const d = angDiff(e.ang, e.want), lim = turnFor(e.r) * dt;

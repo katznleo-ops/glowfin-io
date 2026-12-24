@@ -255,7 +255,7 @@
       const age = clamp((t - f.born) / 0.28, 0, 1); if (age <= 0) return;
       const grow = ease(age);
       if (f.sx !== undefined) { const m = ease(clamp((t - f.born) / 0.38, 0, 1)); x = f.sx + (x - f.sx) * m; y = f.sy + (y - f.sy) * m; }
-      const s = (f.loot ? 15 + Math.min(42, Math.sqrt(f.v) * 12) : 8 + Math.min(62, Math.sqrt(f.v) * 18)) * k * grow * (0.92 + 0.14 * Math.sin(t * 3 + f.seed));
+      const s = (f.loot ? 9 + Math.min(26, Math.sqrt(f.v) * 8) : 8 + Math.min(62, Math.sqrt(f.v) * 18)) * k * grow * (0.92 + 0.14 * Math.sin(t * 3 + f.seed));
       const row = f.hue < 0 ? HUES.length - 1 - f.hue : f.hue, a = f.seed + t * 0.4 * (f.seed % 2 < 1 ? 1 : -1), c = Math.cos(a) * z, sn = Math.sin(a) * z;
       g.globalAlpha = age * (f.loot ? 0.86 + 0.14 * Math.sin(t * 7 + f.seed * 3) : 0.66 + 0.12 * Math.sin(t * 2.4 + f.seed * 3));
       g.setTransform(c, sn, -sn, c, w / 2 + (x - cam.x) * z, h / 2 + (y - cam.y) * z);

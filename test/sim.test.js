@@ -3,6 +3,7 @@
 const assert = require('assert');
 const { spawn } = require('child_process');
 const { World } = require('../js/sim.js');
+const { movement } = require('../js/settings.js');
 
 function rules() {
   // Collisions: a head meeting another body dies, and drops food.
@@ -46,13 +47,14 @@ function headOn() {
     assert(o.dead && !p.dead && p.kills === 1, `player wins head-on against size ${mass}`);
   }
 }
-// A dash fades out over a second or so instead of stopping dead.
+// A dash fades out over a moment instead of stopping dead.
 function glide() {
   const w = new World({ bots: 0, food: 0 }), p = w.spawnPlayer('p', 0); p.x = -2000; p.y = 0; p.ang = p.want = 0; p.mass = 200;
   p.boostWanted = true; for (let i = 0; i < 60; i++) w.step(1 / 60);
-  p.boostWanted = false; const v = [p.speed]; for (let i = 1; i <= 90; i++) { w.step(1 / 60); if (i % 30 === 0) v.push(p.speed); }
-  console.log('speed after letting go, every 0.5s:', v.map(Math.round).join(' '));
-  assert(v[1] > 380 && v[3] < 300);
+  p.boostWanted = false; const v = [p.speed]; for (let i = 1; i <= 90; i++) { w.step(1 / 60); if (i % 15 === 0) v.push(p.speed); }
+  console.log('speed after letting go, every 0.25s:', v.map(Math.round).join(' '));
+  const extra = u => (v[u] - movement.speed) / (movement.boostSpeed - movement.speed);
+  assert(extra(1) > 0.1 && extra(6) < 0.1, 'speed eases back to normal');
 }
 
 // Population stays stable, bots mostly avoid walls, and giants can emerge.

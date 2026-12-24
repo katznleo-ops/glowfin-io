@@ -9,10 +9,12 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <!-- The game picture. main.js finds it by its id and draws on it. -->
   <canvas id="sea"></canvas>
 
   <div id="veil"></div>
 
+  <!-- Score, leaderboard and map: normal HTML on top of the canvas -->
   <div id="hud" hidden>
     <ol id="board" aria-label="Leaderboard"></ol>
     <div id="stats"><b id="size">0</b><span id="rank"></span></div>
@@ -21,6 +23,7 @@
     <button id="dash" type="button" hidden>Dash</button>
   </div>
 
+  <!-- Start and game over screen -->
   <main id="menu">
     <h1>Glowfin</h1>
     <p id="result" hidden></p>
@@ -37,8 +40,10 @@
     <p id="help">Point to steer. Hold click or Space to dash, which burns size. Your head must not touch another eel. M mutes.</p>
   </main>
 
-  <script src="js/sim.js"></script>
-  <script src="js/render.js"></script>
-  <script src="js/main.js"></script>
+  <!-- Order matters: each file uses the ones above it -->
+  <script src="js/settings.js"></script>   <!-- numbers to tweak -->
+  <script src="js/sim.js"></script>        <!-- rules -->
+  <script src="js/render.js"></script>     <!-- drawing -->
+  <script src="js/main.js"></script>       <!-- input and main loop -->
 </body>
 </html>

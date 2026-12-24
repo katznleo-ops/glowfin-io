@@ -1,23 +1,33 @@
-/* Glowfin drawing: seabed, plankton sprites and eels. */
+/* ============================================================
+   RENDER.JS: DRAWING (it never changes the game, only shows it)
+
+   How drawing on an HTML canvas works
+     index.html has <canvas id="sea">, which is an empty picture.
+     main.js gets a "pen" for it:  g = sea.getContext('2d')
+     Every function here is given that pen, always called g:
+
+       g.fillStyle = 'red'            choose a colour to fill with
+       g.beginPath()                  start a new shape
+       g.moveTo(x, y) / g.lineTo(x, y)   go to a point / add a line to it
+       g.arc(x, y, r, 0, TAU)         add a circle (TAU is a full turn)
+       g.fill() / g.stroke()          colour it in / draw its outline
+       g.drawImage(img, x, y, w, h)   stamp a ready-made picture
+       g.globalAlpha = 0.5            how see-through, 0 to 1
+       g.save() / g.restore()         remember / go back to pen settings
+
+     On a canvas x goes right and y goes DOWN. The canvas does not remember
+     shapes, so scene() paints the whole picture again every frame.
+
+   Start reading at scene() near the bottom: it draws one full frame.
+   Colours, orb sizes and glow are in settings.js.
+   ============================================================ */
 (function () {
   'use strict';
   const { TAU, WORLD_R, clamp, taper, dissolveAt } = Sim;
 
-  // bands: body colours repeated from the head down; spot: glowing spots; fin: membrane.
-  const SKINS = [
-    { name: 'Lagoon', bands: ['#19b7a4', '#19b7a4', '#19b7a4', '#0f8f94'], spot: '#d4fff0', fin: '#4ff0d8' },
-    { name: 'Ember', bands: ['#f0603a', '#f0603a', '#f08a3a', '#f0603a'], spot: '#ffe9a8', fin: '#ffa55c' },
-    { name: 'Orchid', bands: ['#a45be0', '#a45be0', '#c97bea', '#7d45c4'], spot: '#ffd9fb', fin: '#dc9bff' },
-    { name: 'Lemon moray', bands: ['#ecc437', '#ecc437', '#54441c'], spot: '#fffbd1', fin: '#ffe574' },
-    { name: 'Banded krait', bands: ['#e7eef0', '#e7eef0', '#27354a', '#27354a'], spot: '#8fe3ff', fin: '#b9d6e8' },
-    { name: 'Reef', bands: ['#2f7bea', '#2f7bea', '#2f7bea', '#ff9b45'], spot: '#dff1ff', fin: '#6fb0ff' },
-    { name: 'Rosefin', bands: ['#ee5d8f', '#ee5d8f', '#f7a0b8'], spot: '#fff0d6', fin: '#ff9fc0' },
-    { name: 'Kelp', bands: ['#5fa83a', '#5fa83a', '#7fc24a', '#3d7f3c'], spot: '#f1ffb0', fin: '#a7e86a' },
-    { name: 'Midnight', bands: ['#33418c', '#33418c', '#2a3270', '#33418c'], spot: '#ff8fd8', fin: '#7487f0' },
-    { name: 'Sunset', bands: ['#f2a03d', '#ef7550', '#dc4f74', '#a5479a', '#dc4f74', '#ef7550'], spot: '#fff3cf', fin: '#ffb27a' }
-  ];
-  const HUES = ['#5cf2d6', '#ffd36b', '#ff8a6b', '#8fd0ff', '#d9a0ff', '#a8f07a', '#ff9ec7', '#fff1b8', '#7fb2ff', '#ffb35c'];
+  const CFG = SETTINGS, SKINS = CFG.look.skins, HUES = CFG.look.foodColours;
 
+  // Make a spare, invisible canvas to prepare a picture on.
   function sheet(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 
   // Soft bloom plus a small organism shape in one of four forms.
@@ -35,12 +45,14 @@
     g.fillStyle = '#ffffffd0'; g.beginPath(); g.arc(0, 0, 3.6, 0, TAU); g.fill();
     return c;
   }
+  // A bright dot with a soft edge: light spots, lure and sparkles.
   function glowSprite(col) {
     const c = sheet(64, 64), g = c.getContext('2d'), b = g.createRadialGradient(32, 32, 0, 32, 32, 32);
     b.addColorStop(0, '#fff'); b.addColorStop(0.22, col); b.addColorStop(0.4, col + '70'); b.addColorStop(1, col + '00');
     g.fillStyle = b; g.fillRect(0, 0, 64, 64); return c;
   }
 
+  // The wide soft light around a boosting eel.
   function haloSprite(col) {
     const c = sheet(64, 64), g = c.getContext('2d'), b = g.createRadialGradient(32, 32, 0, 32, 32, 32);
     b.addColorStop(0, col + 'c0'); b.addColorStop(0.4, col + '60'); b.addColorStop(0.7, col + '1c'); b.addColorStop(1, col + '00');
@@ -49,13 +61,13 @@
 
   // Seamless seabed: a chart-like relief with contour lines.
   function seabed() {
-    const S = 1024, c = sheet(S, S), g = c.getContext('2d'), im = g.createImageData(S, S), d = im.data, k = TAU / S;
+    const S = 1024, c = sheet(S, S), g = c.getContext('2d'), im = g.createImageData(S, S), d = im.data, k = TAU / S, tint = CFG.look.seabedTint;
     for (let y = 0, p = 0; y < S; y++) for (let x = 0; x < S; x++, p += 4) {
       const X = x * k, Y = y * k;
       const h = Math.sin(X + 1.3 * Math.sin(Y)) + 0.8 * Math.sin(2 * Y + 1.1 * Math.sin(X + 2)) + 0.5 * Math.sin(3 * X - 2 * Y + 1) + 0.28 * Math.sin(5 * Y + 4 * X + Math.sin(3 * X));
       const v = h * 2.1, e = Math.abs(v - Math.round(v));
-      const line = clamp(1 - e / 0.055, 0, 1) * 15, base = (h + 2.5) / 5;
-      d[p] = 5 + base * 6 + line * 0.5; d[p + 1] = 22 + base * 17 + line; d[p + 2] = 34 + base * 21 + line * 1.1; d[p + 3] = 255;
+      const line = clamp(1 - e / 0.055, 0, 1) * CFG.look.seabedLines, base = (h + 2.5) / 5;
+      d[p] = tint[0] + base * 6 + line * 0.5; d[p + 1] = tint[1] + base * 17 + line; d[p + 2] = tint[2] + base * 21 + line * 1.1; d[p + 3] = 255;
     }
     g.putImageData(im, 0, 0); return c;
   }
@@ -64,7 +76,7 @@
   const LEVELS = 10;
   function tones(s) {
     return Array.from({ length: LEVELS }, (_, l) => {
-      const q = l / (LEVELS - 1), lit = c => q < 0.35 ? mix(mix(c, '#0a1d2b', 0.36), c, q / 0.35) : mix(c, s.spot, (q - 0.35) * 0.8);
+      const q = l / (LEVELS - 1), lit = c => q < 0.35 ? mix(mix(c, '#0a1d2b', CFG.look.cruiseDimness), c, q / 0.35) : mix(c, s.spot, (q - 0.35) * CFG.look.boostWhiteness);
       return s.bands.map(b => [0, 1].map(alt => {
         const c = mix(lit(b), '#06131f', alt * 0.09);
         return [mix(c, '#06131f', 0.18 * (1 - q)), c, mix(c, '#ffffff', 0.09 + q * 0.12), mix(c, '#ffffff', 0.17 + q * 0.38)];
@@ -79,6 +91,7 @@
   };
   // One sheet for all food, so the browser can draw it in a single batch.
   const CELL = 96;
+  // Paste all the orb pictures onto one big sheet.
   function foodSheet(rows) {
     const c = sheet(CELL * 4, CELL * rows.length), g = c.getContext('2d');
     rows.forEach((row, y) => row.forEach((im, x) => g.drawImage(im, x * CELL, y * CELL)));
@@ -107,11 +120,13 @@
     for (let i = b; i <= a; i++) g.lineTo(X[i] - NX[i] * w(i), Y[i] - NY[i] * w(i));
     g.fill();
   }
+  // Blend two colours: t = 0 gives c, t = 1 gives d.
   function mix(c, d, t) {
     const f = i => Math.round(parseInt(c.substr(i, 2), 16) * (1 - t) + parseInt(d.substr(i, 2), 16) * t).toString(16).padStart(2, '0');
     return '#' + f(1) + f(3) + f(5);
   }
 
+  // DRAW ONE EEL: glow, tail fin, body from tail to head, light spots, head.
   // view: {x0,y0,x1,y1} world rectangle, or null to draw everything.
   function eel(g, e, time, view, alpha) {
     if (view) {      // skip eels that are nowhere near the screen
@@ -139,8 +154,8 @@
       g.globalCompositeOperation = 'lighter';
       const every = Math.max(1, Math.round(r * 2 / step)), fade = e.dead ? Math.max(0, 1 - gone * 5) : 1;
       for (let i = 0; i <= n; i += every) if (seen(i)) {
-        const s = Math.max(W[i], r * 0.5) * 3.6;
-        g.globalAlpha = alpha * e.glow * fade * (0.36 + 0.2 * Math.sin(time * 15 - i * 0.22)); g.drawImage(sk.halo, X[i] - s, Y[i] - s, s * 2, s * 2);
+        const s = Math.max(W[i], r * 0.5) * CFG.look.boostGlowSize;
+        g.globalAlpha = alpha * e.glow * fade * CFG.look.boostGlow * (0.36 + 0.2 * Math.sin(time * CFG.look.boostPulse - i * 0.22)); g.drawImage(sk.halo, X[i] - s, Y[i] - s, s * 2, s * 2);
       }
       g.globalCompositeOperation = 'source-over'; g.globalAlpha = alpha;
     }
@@ -148,7 +163,7 @@
     // Tail fin
     if (n > 4 && seen(n) && gone < dissolveAt(1)) {
       const a = Math.atan2(Y[n] - Y[n - 3], X[n] - X[n - 3]) + Math.sin(time * 5 + e.id) * 0.25;
-      g.save(); g.translate(X[n], Y[n]); g.rotate(a); g.fillStyle = sk.fin; g.globalAlpha = alpha * 0.6;
+      g.save(); g.translate(X[n], Y[n]); g.rotate(a); g.scale(CFG.look.tailFinSize, CFG.look.tailFinSize); g.fillStyle = sk.fin; g.globalAlpha = alpha * 0.6;
       g.beginPath(); g.moveTo(-r * 0.4, 0); g.quadraticCurveTo(r * 0.7, -r * 0.9, r * 1.7, -r * 0.55); g.quadraticCurveTo(r * 1.1, 0, r * 1.7, r * 0.55); g.quadraticCurveTo(r * 0.7, r * 0.9, -r * 0.4, 0); g.fill();
       g.restore(); g.globalAlpha = alpha;
     }
@@ -163,21 +178,21 @@
       const whole = !e.dead || gone < dissolveAt(lo / n);
       if (whole) {
         const back = Math.min(n, hi + 1);
-        if (wing) { g.fillStyle = sk.membrane; strip(g, back, lo, 1.26, time * 7); }
-        g.fillStyle = '#04141f'; strip(g, back, lo, 1.06);
+        if (wing) { g.fillStyle = sk.membrane; strip(g, back, lo, CFG.look.finEdge, time * 7); }
+        g.fillStyle = CFG.look.outlineColour; strip(g, back, lo, CFG.look.outline);
       }
       for (let i = lo + Math.floor((hi - lo - 1) / PIECE) * PIECE; i >= lo; i -= PIECE) {
         const k = i / PIECE, band = (k >> 1) % nb;
         if (!whole) {      // come loose: a soft bead that drifts, shrinks and glows out
-          const q = clamp((gone - dissolveAt(i / n)) / 0.3, 0, 1);
+          const q = clamp((gone - dissolveAt(i / n)) / CFG.death.pieceFade, 0, 1);
           if (q >= 1) continue;
-          const h = Math.abs(Math.sin(i * 12.9 + e.id) * 43758.5) % 1, m = q * q * (3 - 2 * q), far = r * 1.5 * m, w = W[i] * (1 - m * 0.8);
+          const h = Math.abs(Math.sin(i * 12.9 + e.id) * 43758.5) % 1, m = q * q * (3 - 2 * q), far = r * CFG.death.pieceDrift * m, w = W[i] * (1 - m * CFG.death.pieceShrink);
           const x = X[i] + Math.cos(h * TAU) * far, y = Y[i] + Math.sin(h * TAU) * far;
           g.globalAlpha = alpha * (1 - m); g.drawImage(sk.beads[band], x - w, y - w, w * 2, w * 2);
           g.globalAlpha = alpha * Math.sin(Math.PI * q) * 0.6; g.drawImage(sk.glow, x - w * 2, y - w * 2, w * 4, w * 4);
           g.globalAlpha = alpha; continue;
         }
-        const hot = e.glow * (0.72 + 0.28 * Math.sin(time * 16 - i * 0.22)), lv = Math.round(clamp(hot, 0, 1) * (LEVELS - 1));
+        const hot = e.glow * (0.72 + 0.28 * Math.sin(time * CFG.look.boostPulse - i * 0.22)), lv = Math.round(clamp(hot, 0, 1) * (LEVELS - 1));
         const tone = sk.tones[lv][band][k & 1], over = Math.min(n, i + PIECE + 1);
         for (let j = 0; j < 3; j++) { g.fillStyle = tone[j + 1]; strip(g, over, i, WIDTHS[j]); }
       }
@@ -186,7 +201,7 @@
     for (let i = Math.floor((n - 1) / 6) * 6; i >= 6; i -= 6) {
       if (!seen(i) || (e.dead && gone > dissolveAt(i / n))) continue;
       const puls = 0.3 + 0.1 * Math.sin(time * 1.8 - i * 0.16) + e.glow * (0.35 + 0.6 * Math.max(0, Math.sin(time * 13 - i * 0.22)));
-      const s = W[i] * (0.95 + 1.1 * puls * (0.3 + e.glow * 0.7));
+      const s = CFG.look.spotSize * W[i] * (0.95 + 1.1 * puls * (0.3 + e.glow * 0.7));
       g.globalAlpha = alpha * Math.min(1, puls); g.drawImage(sk.dot, X[i] - s / 2, Y[i] - s / 2, s, s);
     }
     g.globalAlpha = alpha;
@@ -195,20 +210,22 @@
     g.globalAlpha = 1;
   }
 
+  // Draw the head: side fins, lure, snout, eyes. All sizes are multiples of r,
+  // so it grows with the eel.
   function head(g, e, sk, r, time, alpha) {
     const face = sk.tones[Math.round(clamp(e.glow * (0.8 + 0.2 * Math.sin(time * 13)), 0, 1) * (LEVELS - 1))][0][0][1];
     const look = clamp(Sim.angDiff(e.ang, e.want), -1, 1), flap = Math.sin(time * (5 + e.glow * 12) + e.id) * 0.18 + e.glow * 0.5;
-    g.save(); g.translate(e.x, e.y); g.rotate(e.ang);
+    g.save(); g.translate(e.x, e.y); g.rotate(e.ang); g.scale(CFG.look.headSize, CFG.look.headSize);
     // Pectoral fins
     g.fillStyle = sk.fin;
     for (const s of [-1, 1]) {
-      g.save(); g.translate(-r * 1.1, s * r * 0.7); g.scale(1, s); g.rotate(flap); g.globalAlpha = alpha * 0.75;
+      g.save(); g.translate(-r * 1.1, s * r * 0.7); g.scale(1, s); g.rotate(flap); g.scale(CFG.look.sideFinSize, CFG.look.sideFinSize); g.globalAlpha = alpha * 0.75;
       g.beginPath(); g.moveTo(r * 0.45, 0); g.quadraticCurveTo(r * 0.1, r * 1.35, -r * 1.25, r * 1.3); g.quadraticCurveTo(-r * 0.75, r * 0.5, -r * 0.55, -r * 0.1); g.fill();
       g.restore();
     }
     g.globalAlpha = alpha;
     // Lure
-    const lx = r * 2.35, ly = r * (look * 0.75 + Math.sin(time * 3 + e.id) * 0.18);
+    const lx = r * CFG.look.lureLength, ly = r * (look * 0.75 + Math.sin(time * 3 + e.id) * 0.18);
     g.strokeStyle = face; g.lineWidth = Math.max(1.5, r * 0.13); g.lineCap = 'round';
     g.beginPath(); g.moveTo(r * 0.4, 0); g.quadraticCurveTo(r * 1.7, -ly * 0.4, lx, ly); g.stroke();
     const ls = r * (1.5 + 0.2 * Math.sin(time * 4 + e.id) + e.glow * 0.5); g.drawImage(sk.dot, lx - ls / 2, ly - ls / 2, ls, ls);
@@ -222,7 +239,7 @@
     // Dark glossy eyes with a glowing iris, set on the sides
     const blink = (time * 0.31 + e.id * 0.37) % 1 < 0.035 ? 0.15 : 1;
     for (const s of [-1, 1]) {
-      g.save(); g.translate(q * 0.42, s * q * 0.7); g.rotate(s * 0.3); g.scale(1, blink);
+      g.save(); g.translate(q * 0.42, s * q * 0.7); g.rotate(s * 0.3); g.scale(CFG.look.eyeSize, CFG.look.eyeSize * blink);
       g.fillStyle = sk.spot; g.beginPath(); g.ellipse(0, 0, q * 0.36, q * 0.29, 0, 0, TAU); g.fill();
       g.fillStyle = '#07131f'; g.beginPath(); g.ellipse(q * 0.05, look * q * 0.07, q * 0.25, q * 0.22, 0, 0, TAU); g.fill();
       g.fillStyle = '#fff'; g.beginPath(); g.arc(q * 0.13, -s * q * 0.05, q * 0.075, 0, TAU); g.fill();
@@ -231,39 +248,48 @@
     g.restore();
   }
 
+  // How big an orb is drawn: ground food, food from the dead, or a boost trail.
+  function foodSize(f) {
+    const o = f.loot ? CFG.look.deathFood : f.hue < 0 ? CFG.look.boostFood : CFG.look.groundFood;
+    return (o.smallest + Math.min(o.most, Math.sqrt(f.v) * o.growth)) * o.scale;
+  }
+
+  // DRAW ONE FULL FRAME, back to front: seabed, rim, food, eels, sparkles, names.
+  // Later things cover earlier ones. g is the pen, w and h the canvas size.
   function scene(g, w, h, cam, world, parts) {
     const z = cam.zoom, t = world.time, hw = w / 2 / z, hh = h / 2 / z;
     const view = { x0: cam.x - hw, y0: cam.y - hh, x1: cam.x + hw, y1: cam.y + hh };
+    // The camera. After this line we draw using sea positions, and the canvas
+    // moves and zooms them to the right place on the screen.
     const cam2 = () => g.setTransform(z, 0, 0, z, w / 2 - cam.x * z, h / 2 - cam.y * z);
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
     cam2();
     if (!A.pattern) A.pattern = g.createPattern(A.bed, 'repeat');
+    // Paint the seabed over everything, which also wipes the previous frame
     g.fillStyle = A.pattern; g.fillRect(view.x0, view.y0, hw * 2, hh * 2);
-
-    g.globalAlpha = 1; cam2();
 
     // The scalding rim
     const far = Math.hypot(cam.x, cam.y) + Math.hypot(hw, hh);
     if (far > WORLD_R - 260) {
-      g.fillStyle = '#5a1020d0'; g.beginPath(); g.rect(view.x0, view.y0, hw * 2, hh * 2); g.arc(0, 0, WORLD_R, 0, TAU, true); g.fill();
-      for (const [lw, c] of [[150, '#ff4a3014'], [70, '#ff5a3a28'], [22, '#ff7a4a66'], [7, '#ffd0a0']]) { g.strokeStyle = c; g.lineWidth = lw; g.beginPath(); g.arc(0, 0, WORLD_R, 0, TAU); g.stroke(); }
+      g.fillStyle = CFG.look.outsideColour; g.beginPath(); g.rect(view.x0, view.y0, hw * 2, hh * 2); g.arc(0, 0, WORLD_R, 0, TAU, true); g.fill();
+      for (const [lw, c] of [[150, '#ff4a3014'], [70, '#ff5a3a28'], [22, '#ff7a4a66'], [CFG.look.rimThickness, CFG.look.rimColour]]) { g.strokeStyle = c; g.lineWidth = lw; g.beginPath(); g.arc(0, 0, WORLD_R, 0, TAU); g.stroke(); }
     }
 
     g.globalCompositeOperation = 'lighter';
     const ease = q => 1 - Math.pow(1 - q, 3);
     const drawFood = (f, x, y, k) => {
-      const age = clamp((t - f.born) / 0.28, 0, 1); if (age <= 0) return;
+      const age = clamp((t - f.born) / CFG.death.foodGrowTime, 0, 1); if (age <= 0) return;
       const grow = ease(age);
-      if (f.sx !== undefined) { const m = ease(clamp((t - f.born) / 0.38, 0, 1)); x = f.sx + (x - f.sx) * m; y = f.sy + (y - f.sy) * m; }
-      const s = (f.loot ? 9 + Math.min(26, Math.sqrt(f.v) * 8) : 8 + Math.min(62, Math.sqrt(f.v) * 18)) * k * grow * (0.92 + 0.14 * Math.sin(t * 3 + f.seed));
-      const row = f.hue < 0 ? HUES.length - 1 - f.hue : f.hue, a = f.seed + t * 0.4 * (f.seed % 2 < 1 ? 1 : -1), c = Math.cos(a) * z, sn = Math.sin(a) * z;
-      g.globalAlpha = age * (f.loot ? 0.86 + 0.14 * Math.sin(t * 7 + f.seed * 3) : 0.66 + 0.12 * Math.sin(t * 2.4 + f.seed * 3));
+      if (f.sx !== undefined) { const m = ease(clamp((t - f.born) / CFG.death.foodDriftTime, 0, 1)); x = f.sx + (x - f.sx) * m; y = f.sy + (y - f.sy) * m; }
+      const s = foodSize(f) * k * grow * (0.92 + 0.14 * Math.sin(t * 3 + f.seed));
+      const row = f.hue < 0 ? HUES.length - 1 - f.hue : f.hue, a = f.seed + t * CFG.look.orbSpin * (f.seed % 2 < 1 ? 1 : -1), c = Math.cos(a) * z, sn = Math.sin(a) * z;
+      g.globalAlpha = age * (f.loot ? CFG.look.remainsBrightness + 0.14 * Math.sin(t * CFG.look.remainsTwinkle + f.seed * 3) : CFG.look.orbBrightness + 0.12 * Math.sin(t * CFG.look.orbTwinkle + f.seed * 3));
       g.setTransform(c, sn, -sn, c, w / 2 + (x - cam.x) * z, h / 2 + (y - cam.y) * z);
       g.drawImage(A.foodSheet, ((f.seed | 0) & 3) * CELL, row * CELL, CELL, CELL, -s, -s, s * 2, s * 2);
     };
     for (const f of world.food) {
       if (f.x < view.x0 - 60 || f.x > view.x1 + 60 || f.y < view.y0 - 60 || f.y > view.y1 + 60) continue;
-      drawFood(f, f.x + Math.sin(t * 0.9 + f.seed) * 5, f.y + Math.cos(t * 0.7 + f.seed * 2) * 5, 0.78);
+      drawFood(f, f.x + Math.sin(t * 0.9 + f.seed) * CFG.look.orbDrift, f.y + Math.cos(t * 0.7 + f.seed * 2) * CFG.look.orbDrift, 0.78);
     }
     for (const f of world.eating) {
       const e = f.by, k = f.t * f.t * (3 - 2 * f.t); if (e.dead) continue;
@@ -272,12 +298,13 @@
     cam2();
     for (const q of world.darters) {
       if (q.x < view.x0 - 80 || q.x > view.x1 + 80 || q.y < view.y0 - 80 || q.y > view.y1 + 80) continue;
-      g.save(); g.globalAlpha = 0.8; g.translate(q.x, q.y); g.drawImage(A.glows[q.hue], -46, -46, 92, 92);
+      g.save(); g.globalAlpha = 0.8; g.translate(q.x, q.y); g.scale(CFG.look.lanternfishSize, CFG.look.lanternfishSize); g.drawImage(A.glows[q.hue], -46, -46, 92, 92);
       g.rotate(q.ang); g.globalAlpha = 1; g.fillStyle = HUES[q.hue]; const wag = Math.sin(t * 22 + q.seed) * 6;
       g.beginPath(); g.moveTo(17, 0); g.quadraticCurveTo(2, -12, -12, 0); g.lineTo(-23, wag - 7); g.lineTo(-20, wag + 7); g.lineTo(-12, 0); g.quadraticCurveTo(2, 12, 17, 0); g.fill(); g.restore();
     }
     g.globalCompositeOperation = 'source-over';
 
+    // Dying eels first, then small to large, and you on top
     const list = world.eels.slice().sort((a, b) => (a.isPlayer - b.isPlayer) || a.mass - b.mass);
     for (const e of world.fading) eel(g, e, t, view, 1);
     for (const e of list) eel(g, e, t, view, clamp(e.age * 2, 0, 1));
@@ -289,7 +316,7 @@
     }
     g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
 
-    const fs = Math.max(13, h / 62) / z;
+    const fs = Math.max(CFG.look.nameSize, h / 62) / z;
     g.font = `600 ${fs}px "Trebuchet MS", system-ui, sans-serif`; g.textAlign = 'center'; g.fillStyle = '#d5efef';
     for (const e of list) if (!e.isPlayer && e.name && e.x > view.x0 - 80 && e.x < view.x1 + 80 && e.y > view.y0 - 80 && e.y < view.y1 + 80) {
       g.globalAlpha = 0.7 * clamp(e.age, 0, 1); g.fillText(e.name, e.x, e.y + e.r * 2 + fs * 1.3);
@@ -297,16 +324,17 @@
     g.globalAlpha = 1; g.setTransform(1, 0, 0, 1, 0, 0);
   }
 
+  // Draw the round map in the corner, on its own small canvas.
   function sonar(g, S, world, me) {
     const m = S / 2, k = (m - 6) / WORLD_R; g.clearRect(0, 0, S, S);
     g.fillStyle = '#052430b0'; g.strokeStyle = '#4bb5b066'; g.lineWidth = 2;
     g.beginPath(); g.arc(m, m, m - 4, 0, TAU); g.fill(); g.stroke();
     g.beginPath(); g.arc(m, m, (m - 4) / 2, 0, TAU); g.stroke();
-    g.fillStyle = '#8fd9d4';
+    g.fillStyle = CFG.look.mapEelColour;
     for (const e of world.eels) if (!e.isPlayer) { g.globalAlpha = 0.6; const s = 1.5 + e.r / 18; for (let i = 0; i < e.px.length; i += 22) g.fillRect(m + e.px[i] * k - s / 2, m + e.py[i] * k - s / 2, s, s); }
     g.globalAlpha = 1;
     if (me) {
-      g.strokeStyle = '#ffd36b'; g.lineWidth = 3; g.beginPath(); g.moveTo(m + me.x * k, m + me.y * k);
+      g.strokeStyle = CFG.look.mapYouColour; g.lineWidth = 3; g.beginPath(); g.moveTo(m + me.x * k, m + me.y * k);
       for (let i = 0; i < me.px.length; i += 8) g.lineTo(m + me.px[i] * k, m + me.py[i] * k);
       g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.arc(m + me.x * k, m + me.y * k, 5, 0, TAU); g.fill();
     }

@@ -25,7 +25,6 @@ M turns sound off and on.
 
 ## Code
 
-- `js/sim.js`: rules, collisions and bot behaviour, with no drawing code. Tuning values are at the top.
-- `js/render.js`: seabed, plankton, eels and their patterns (`SKINS`).
-- `js/main.js`: input, camera, score display, sound and the main loop.
-- `test/sim.test.js`: rule checks plus a simulated run of the arena. Run `node test/sim.test.js`.
+To change how the game plays or looks, edit `js/settings.js`. [CODE_GUIDE.md](CODE_GUIDE.md) explains the files, the main functions and how the code draws on the canvas.
+
+Run the tests with `node test/sim.test.js`.

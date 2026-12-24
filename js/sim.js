@@ -65,6 +65,8 @@
     return u < F.smallChance ? rand(...F.smallValue) : u < F.smallChance + F.mediumChance ? rand(...F.mediumValue) : rand(...F.bigValue);
   }
 
+  const MX = [], MY = [], BEND = [], SUM = [];   // scratch space for follow()
+
   /* ---------- one eel ---------- */
   class Eel {
     constructor(id, x, y, ang, mass, skin, name) {
@@ -75,14 +77,17 @@
       this.dead = false; this.kills = 0; this.age = 0; this.dropAcc = 0; this.gulp = 0; this.gulpTo = 0;
       this.bulges = []; this.diedAt = 0;
       this.isPlayer = false; this.ai = null;
-      this.px = []; this.py = [];   // body points every SP behind the head, nearest first
+      this.px = []; this.py = [];   // points along the path the head swam, newest first
+      this.pd = [];                 // how far behind the head each of those points is
+      this.len = lengthFor(mass);
       this.resize();
     }
-    // Work out length and thickness from the eel's size.
-    resize() { this.len = lengthFor(this.shown); this.r = radiusFor(this.shown); }
+    // Work out thickness from the eel's size. (Length changes gradually, in move().)
+    resize() { this.r = radiusFor(this.shown); }
     // Give a new eel a starting body behind its head (wiggly for bots).
     layPath(wiggly) {
-      const n = Math.ceil(this.len / SP) + 2, bx = [], by = [];
+      this.len = lengthFor(this.shown);
+      const n = Math.ceil(this.len / SP) + 26, bx = [], by = [];
       let x = this.x, y = this.y, a = this.ang + Math.PI, w = 0;
       const lim = 0.75 * SP * turnFor(this.r) / SPEED;
       for (let i = 0; i < n; i++) {
@@ -94,35 +99,69 @@
         x += Math.cos(a) * SP; y += Math.sin(a) * SP;
         bx.push(x); by.push(y);
       }
-      this.px = bx; this.py = by;
+      this.px = bx; this.py = by; this.measure();
     }
-    // Pull the body along after the head has moved from (ox, oy). Each point
-    // cuts slightly inside the one ahead, so a held circle winds inwards.
-    follow(ox, oy) {
-      const px = this.px, py = this.py, need = Math.ceil(this.len / SP) + 1;
-      while (px.length > need) { px.pop(); py.pop(); }
-      let ax = this.x, ay = this.y, hx = Math.cos(this.ang), hy = Math.sin(this.ang);
+    // Fill in pd: walk down the body adding up distances from the head.
+    measure() {
+      const { px, py, pd } = this; let x = this.x, y = this.y, d = 0;
+      pd.length = px.length;
+      for (let i = 0; i < px.length; i++) { d += Math.hypot(px[i] - x, py[i] - y); pd[i] = d; x = px[i]; y = py[i]; }
+    }
+    // Lay down the path the head just swam, and tighten bends a little.
+    // The body lies on this path, so it can never crumple however long it is.
+    // moved: how far the head went. slack: how much of that the tail may lose.
+    follow(moved, slack) {
+      const { px, py, pd } = this;
+      if (Math.hypot(this.x - px[0], this.y - py[0]) >= SP) { px.unshift(this.x); py.unshift(this.y); }
+      this.measure();
+      // Forget old path, but keep some beyond the tail so its tip stays smooth.
+      const k = Math.max(1, Math.round(this.r / SP)), spare = 4 + k * 4;
+      let n = px.length;
+      while (n > spare && pd[n - spare] > this.len) n--;
+      px.length = py.length = pd.length = n;
+
+      // Every point drifts towards the straight line between its neighbours on
+      // either side. On a circle that means inwards; on a straight, nowhere.
       const tight = this.r * CFG.movement.tightestCircle, ease = this.r * 1.5;
-      for (let i = 0; i < px.length; i++) {
-        const x = px[i], y = py[i], moved = Math.hypot(ax - ox, ay - oy);
-        let sx = ox - x, sy = oy - y; const sl = Math.hypot(sx, sy) || 1; sx /= sl; sy /= sl;
-        // Ease off where the bend is already as tight as the body allows.
-        const bend = Math.abs(hx * sy - hy * sx), radius = bend > 1e-4 ? SP / bend : 1e9;
-        const keep = moved * (1 - CFG.movement.bodyDrag * clamp((radius - tight) / ease, 0, 1));
-        const dx = x + sx * keep - ax, dy = y + sy * keep - ay, d = Math.hypot(dx, dy) || 1;
-        ox = x; oy = y; hx = sx; hy = sy;
-        ax = px[i] = ax + dx / d * SP; ay = py[i] = ay + dy / d * SP;
+      const pull = 11 * CFG.movement.bodyDrag * moved; let lost = 0;
+      SUM[k - 1] = 0;
+      for (let i = k; i < n - k; i++) {
+        const a = i - k, b = i + k, before = pd[i] - pd[a], after = pd[b] - pd[i], t = before / (before + after || 1);
+        const dx = MX[i] = px[a] + (px[b] - px[a]) * t - px[i], dy = MY[i] = py[a] + (py[b] - py[a]) * t - py[i];
+        // bend = 1 / size of the circle this spot is part of; + is left, - is right
+        BEND[i] = 2 * Math.hypot(dx, dy) / (before * after || 1) * Math.sign(dx * (py[b] - py[a]) - dy * (px[b] - px[a]));
+        SUM[i] = SUM[i - 1] + BEND[i];
       }
-      while (px.length < need) {
-        const k = px.length - 1;
-        px.push(2 * px[k] - px[k - 1]); py.push(2 * py[k] - py[k - 1]);
+      for (let i = k; i < n - k; i++) {
+        // Small loops stop shrinking, but a corner sharper than the average
+        // bend around it may always relax.
+        const from = Math.max(k, i - k * 3), to = Math.min(n - k - 1, i + k * 3);
+        const bend = Math.abs(BEND[i]), around = Math.abs(SUM[to] - SUM[from - 1]) / (to - from + 1) + 1e-9;
+        const room = clamp((1 / around - tight) / ease, 0, 1), corner = bend * tight > 0.5 ? clamp((bend / around - 1.3) * 2, 0, 1) : 0;
+        const share = Math.min(0.4, pull / ((pd[i] - pd[i - k]) * (pd[i + k] - pd[i]) || 1)) * Math.max(room, corner);
+        MX[i] *= share; MY[i] *= share;
+        if (pd[i] < this.len) lost += Math.hypot(MX[i], MY[i]) * bend * (pd[i] - pd[i - 1]);
       }
+      // Tightening shortens the path, which slows the tail. Never take more than allowed.
+      const scale = lost > slack ? slack / lost : 1;
+      for (let i = k; i < n - k; i++) { px[i] += MX[i] * scale; py[i] += MY[i] * scale; }
+      // Iron out wobble between neighbouring points. Comparing each point's offset
+      // with its neighbours' offsets leaves real curves alone.
+      for (let i = 1; i < n - 1; i++) { MX[i] = (px[i - 1] + px[i + 1]) / 2 - px[i]; MY[i] = (py[i - 1] + py[i + 1]) / 2 - py[i]; }
+      for (let i = 2; i < n - 2; i++) { px[i] += 0.15 * (MX[i] - (MX[i - 1] + MX[i + 1]) / 2); py[i] += 0.15 * (MY[i] - (MY[i - 1] + MY[i + 1]) / 2); }
+      // Points that have ended up nearly on top of each other are merged.
+      let w = 1;
+      for (let i = 1; i < n; i++) if (i === n - 1 || Math.hypot(px[i] - px[w - 1], py[i] - py[w - 1]) > SP * 0.45) { px[w] = px[i]; py[w] = py[i]; w++; }
+      px.length = py.length = w;
+      this.measure();
     }
     // Point at distance d behind the head.
     at(d, out) {
-      const n = this.px.length, q = Math.min(d / SP, n), i = Math.min(n - 1, Math.floor(q)), t = q - i;
-      const ax = i ? this.px[i - 1] : this.x, ay = i ? this.py[i - 1] : this.y;
-      out.x = ax + (this.px[i] - ax) * t; out.y = ay + (this.py[i] - ay) * t;
+      const pd = this.pd; let lo = 0, hi = pd.length - 1;
+      while (lo < hi) { const m = (lo + hi) >> 1; if (pd[m] < d) lo = m + 1; else hi = m; }
+      const ax = lo ? this.px[lo - 1] : this.x, ay = lo ? this.py[lo - 1] : this.y, from = lo ? pd[lo - 1] : 0;
+      const t = clamp((d - from) / (pd[lo] - from || 1), 0, 1);
+      out.x = ax + (this.px[lo] - ax) * t; out.y = ay + (this.py[lo] - ay) * t;
       return out;
     }
   }
@@ -265,10 +304,12 @@
       this.head.fill(-1);
       let n = 0;
       for (const e of this.eels) {
-        const last = e.px.length, stride = e.r > 24 ? 2 : 1;
-        for (let i = 0; i <= last; i += stride) {
+        const last = e.px.length, every = e.r * 0.5; let next = 0;
+        for (let i = 0; i <= last; i++) {
           const x = i ? e.px[i - 1] : e.x, y = i ? e.py[i - 1] : e.y;
-          const d = i * SP;
+          const d = i ? e.pd[i - 1] : 0;
+          if (d < next) continue;
+          next = d + every;
           if (d > e.len || n >= this.cap) break;
           const c = clamp(((y + HALF) / BCELL) | 0, 0, BCOLS - 1) * BCOLS + clamp(((x + HALF) / BCELL) | 0, 0, BCOLS - 1);
           this.bx[n] = x; this.by[n] = y; this.br[n] = e.r * taper(d, e.len); this.bid[n] = e.id;
@@ -506,7 +547,6 @@
       for (let i = e.bulges.length - 1; i >= 0; i--) if ((e.bulges[i] += (260 + e.r * 9) * dt) > Math.min(e.len, 900)) e.bulges.splice(i, 1);
       const d = angDiff(e.ang, e.want), lim = turnFor(e.r) * dt;
       e.ang += clamp(d * (1 - Math.exp(-CFG.movement.steerResponse * dt)), -lim, lim);
-      const ox = e.x, oy = e.y;
       e.x += Math.cos(e.ang) * e.speed * dt; e.y += Math.sin(e.ang) * e.speed * dt;
       if (e.boosting) {
         const burn = Math.min((CFG.boost.burn + e.mass * CFG.boost.burnBySize) * dt, e.mass - MIN_BOOST_MASS + 0.01);
@@ -518,7 +558,12 @@
         }
       }
       e.shown += (e.mass - e.shown) * (1 - Math.exp(-CFG.eel.growSpeed * dt));
-      e.resize(); e.follow(ox, oy);
+      e.resize();
+      // The tail gives up some speed when the eel gets longer or circles tightly,
+      // but always keeps at least minTailSpeed of the head's speed.
+      const moved = e.speed * dt, slack = moved * (1 - CFG.movement.minTailSpeed);
+      const longer = Math.min(lengthFor(e.shown) - e.len, slack);
+      e.len += longer; e.follow(moved, slack - Math.max(0, longer));
     }
 
     // A mouthful widens the head a little, then travels down the body.

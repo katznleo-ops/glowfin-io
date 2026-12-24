@@ -12,9 +12,11 @@
   let state = 'menu', me = null, watch = null, diedAt = 0, startedAt = 0, killer = null;
   let skin = clamp(parseInt(store.get('skin'), 10) || 0, 0, Draw.SKINS.length - 1), best = parseInt(store.get('best'), 10) || 0;
   let quality = 1, W = 0, H = 0;
+  // Never go below one canvas pixel per screen pixel: that is what looks blurry.
+  const density = () => { const d = Math.min(window.devicePixelRatio || 1, 2), cap = Math.sqrt(3.7e6 / (innerWidth * innerHeight)); return Math.max(Math.min(1, d), Math.min(d, cap) * quality); };
 
   function resize() {
-    const d = Math.min(window.devicePixelRatio || 1, 2) * quality;
+    const d = density();
     W = sea.width = Math.max(1, Math.round(innerWidth * d)); H = sea.height = Math.max(1, Math.round(innerHeight * d));
   }
   addEventListener('resize', resize); resize();
@@ -99,7 +101,7 @@
     if (!ac) { const C = window.AudioContext || window.webkitAudioContext; if (C) ac = new C(); }
     if (ac && ac.state === 'suspended') ac.resume();
     me = world.spawnPlayer(name, skin); aim.ang = null; mouseDash = touchDash = dashBtn = false;
-    cam.x = me.x; cam.y = me.y; cam.zoom = Math.max(W / 1750, H / 985) * 0.72; veil(); startedAt = world.time; state = 'play';
+    cam.x = me.x; cam.y = me.y; cam.zoom = Math.max(W / 1850, H / 1040) * 0.72; veil(); startedAt = world.time; state = 'play';
     $('menu').classList.add('off'); $('hud').hidden = false; board();
   }
   // Cover the camera's jump to a new spot.
@@ -153,7 +155,7 @@
     if (!t) { if (!watch || watch.dead) { watch = nearest(); settle = 0; } t = watch; }
     if (!t) return;
     // Show a fixed area of sea whatever the window shape, widening as you grow.
-    const base = Math.max(W / 1750, H / 985), z = base / (1 + (t.r - 12) / 34);
+    const base = Math.max(W / 1850, H / 1040), z = base / (1 + (t.r - 12) / 34);
     cam.zoom += (z - cam.zoom) * (1 - Math.exp(-(me ? 2.5 : 1) * dt));
     if (t.dead) return;
     settle = Math.min(1, settle + dt * 0.4);
@@ -165,13 +167,13 @@
   function tick(dt) {
     if (state === 'play') control();
     world.focus.x = cam.x; world.focus.y = cam.y;
-    const n = Math.max(1, Math.ceil(dt / 0.0175));
+    const n = Math.max(1, Math.ceil(dt / 0.022));
     for (let i = 0; i < n; i++) world.step(dt / n);
     events(); camera(dt);
     bubbles += dt;
     if (bubbles > 0.05) { bubbles = 0; const o = {}; for (const e of world.eels) if (e.boosting && Math.hypot(e.x - cam.x, e.y - cam.y) < 1400) { e.at(e.len * Math.random(), o); puff(o.x, o.y, Draw.A.skins[e.skin].glow, 1, 40, 5); } }
     for (let i = parts.length - 1; i >= 0; i--) { const p = parts[i]; p.life -= dt * 1.1; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 1 - dt * 2; p.vy *= 1 - dt * 2; if (p.life <= 0) { parts[i] = parts[parts.length - 1]; parts.pop(); } }
-    if (state === 'dying' && world.time - diedAt > 1.9) showResult();
+    if (state === 'dying' && world.time - diedAt > 0.8) showResult();
     hudT += dt; if (hudT > 0.2) { hudT = 0; board(); } else if (me) $('size').textContent = Math.floor(me.shown);
   }
   function frame(now) {
@@ -181,11 +183,11 @@
     Draw.scene(g, W, H, cam, world, parts);
     if (state === 'menu') preview();
     // Drop resolution on machines that cannot keep up.
-    if (raw < 0.25) slow = slow * 0.98 + raw * 0.02;
-    if (slow > 0.024 && quality > 0.5) { quality = Math.max(0.5, quality * 0.8); slow = 0.0167; const w = W; resize(); cam.zoom *= W / w; }
+    if (raw < 0.1) slow = slow * 0.985 + raw * 0.015;     // ignore one-off hitches
+    if (slow > 0.024 && quality > 0.5 && density() > 1) { quality *= 0.85; slow = 0.0167; const w = W; resize(); cam.zoom *= W / w; }
     requestAnimationFrame(frame);
   }
-  cam.zoom = Math.max(W / 1750, H / 985) * 0.8;
+  cam.zoom = Math.max(W / 1850, H / 1040) * 0.8;
   const first = world.ranking()[2]; cam.x = first.x; cam.y = first.y;
   requestAnimationFrame(t => { last = t; frame(t); });
   window.Glowfin = { world, cam, get me() { return me; }, get state() { return state; }, get quality() { return quality; } };   // for tests and tinkering

@@ -7,8 +7,8 @@
   const WORLD_R = 4300;
   const SP = 9;                 // distance between body points
   const DRAG = 0.6;             // 0: body retraces the head's path, 1: drags like a loose rope
-  const SPEED = 195;
-  const BOOST_SPEED = 440;
+  const SPEED = 260;
+  const BOOST_SPEED = 700;
   const START_MASS = 16;
   const MIN_BOOST_MASS = 12;
   const MAX_R = 46;
@@ -36,7 +36,7 @@
 
   const lengthFor = m => 110 + 11 * Math.pow(m, 0.78);
   const radiusFor = m => Math.min(MAX_R, 8 + 2.2 * Math.pow(m, 0.3));
-  const turnFor = r => 4.5 / (1 + (r - 12) * 0.045);
+  const turnFor = r => 6 / (1 + (r - 12) * 0.045);
   // Body is full width for most of its length and narrows to a tail.
   function taper(d, len) {
     const t = (len - d) / Math.min(len * 0.45, 420);
@@ -44,7 +44,13 @@
   }
 
   // A dead eel breaks up from head to tail; u is 0 at the head, 1 at the tail.
-  const dissolveAt = u => u * 0.7;
+  const dissolveAt = u => u * 0.26;
+
+  // Mostly small orbs, some medium, and a few big ones worth a detour.
+  function foodValue() {
+    const u = Math.random();
+    return u < 0.7 ? rand(0.4, 1.1) : u < 0.92 ? rand(2, 4) : rand(6, 12);
+  }
 
   class Eel {
     constructor(id, x, y, ang, mass, skin, name) {
@@ -110,7 +116,7 @@
       opts = opts || {};
       this.R = WORLD_R;
       this.botCount = opts.bots === undefined ? 52 : opts.bots;
-      this.foodTarget = opts.food === undefined ? 2700 : opts.food;
+      this.foodTarget = opts.food === undefined ? 2500 : opts.food;
       this.skins = opts.skins || 10;
       this.time = 0; this.nextId = 1;
       this.eels = []; this.byId = new Map(); this.player = null;
@@ -160,7 +166,7 @@
         const nx = n.x + rand(-90, 90), ny = n.y + rand(-90, 90);
         if (Math.hypot(nx, ny) < WORLD_R - 60) { x = nx; y = ny; }
       }
-      this.addFood(x, y, 0.4 + 4.8 * Math.pow(Math.random(), 3.6), (Math.random() * 10) | 0, false);
+      this.addFood(x, y, foodValue(), (Math.random() * 10) | 0, false);
     }
     spawnDarter() {
       const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * WORLD_R * 0.9;
@@ -219,7 +225,7 @@
         const k = d > WORLD_R - 30 ? (WORLD_R - 30) / d : 1;
         const u = Math.random(), f = this.addFood(x * k, y * k, v * (0.4 + 1.8 * u * u), -1 - e.skin, true);
         // Released as the dissolve passes this part of the body, drifting out to rest.
-        f.born = this.time + dissolveAt((i + 0.5) / n) + 0.12; f.sx = o.x; f.sy = o.y;
+        f.born = this.time + dissolveAt((i + 0.5) / n) + 0.04; f.sx = o.x; f.sy = o.y;
       }
       this.events.push({ type: 'death', eel: e, by });
       if (!e.isPlayer) this.respawns.push(this.time + rand(1, 5));
@@ -345,7 +351,7 @@
       }
       // Try a fan of headings and roll each one forward.
       const dull = t < ai.lapse, v = boost ? BOOST_SPEED : SPEED, w = turnFor(e.r);
-      const reach = (150 + e.r * 7) * (0.65 + 0.5 * ai.skill) * (boost ? 1.5 : 1) * (dull ? 0.35 : 1);
+      const reach = (180 + e.r * 8) * (0.65 + 0.5 * ai.skill) * (boost ? 1.5 : 1) * (dull ? 0.35 : 1);
       const step = 15 + e.r * 0.45, steps = Math.ceil(reach / step), h = step / v;
       const hard = e.r * 0.55 + 4, margin = e.r * 0.4 + 14 + 22 * ai.skill;
       let bestA = e.want, bestS = -1e9, bestFree = 0;
@@ -389,7 +395,7 @@
         if (!e.ai) continue;
         e.ai.plan -= dt; e.ai.think -= dt;
         if (e.ai.plan <= 0) { e.ai.plan = rand(0.25, 0.5); this.planBot(e); }
-        if (e.ai.think <= 0) { e.ai.think = 0.05 + 0.08 * (1 - e.ai.skill); this.thinkBot(e); }
+        if (e.ai.think <= 0) { e.ai.think = 0.035 + 0.06 * (1 - e.ai.skill); this.thinkBot(e); }
       }
       for (const e of this.eels) this.move(e, dt);
       this.updateFood(dt);
@@ -411,14 +417,14 @@
         this.respawns.splice(i, 1);
         this.spawnBot(Math.random() < 0.15 ? rand(150, 600) : rand(16, 70), false);
       }
-      this.fading = this.fading.filter(e => t - e.diedAt < 1.4);
+      this.fading = this.fading.filter(e => t - e.diedAt < 0.65);
       for (let i = 0; i < 5 && this.food.length < this.foodTarget; i++) this.spawnFood();
     }
 
     move(e, dt) {
       e.age += dt;
       e.boosting = e.boostWanted && e.mass > MIN_BOOST_MASS;
-      e.speed += ((e.boosting ? BOOST_SPEED : SPEED) - e.speed) * (1 - Math.exp(-9 * dt));
+      e.speed += ((e.boosting ? BOOST_SPEED : SPEED) - e.speed) * (1 - Math.exp(-13 * dt));
       e.glow += ((e.boosting ? 1 : 0) - e.glow) * (1 - Math.exp(-8 * dt));
       e.gulpTo *= Math.exp(-5 * dt); e.gulp += (e.gulpTo - e.gulp) * (1 - Math.exp(-12 * dt));
       for (let i = e.bulges.length - 1; i >= 0; i--) if ((e.bulges[i] += (260 + e.r * 9) * dt) > Math.min(e.len, 900)) e.bulges.splice(i, 1);
@@ -427,7 +433,7 @@
       const ox = e.x, oy = e.y;
       e.x += Math.cos(e.ang) * e.speed * dt; e.y += Math.sin(e.ang) * e.speed * dt;
       if (e.boosting) {
-        const burn = Math.min((5 + e.mass * 0.006) * dt, e.mass - MIN_BOOST_MASS + 0.01);
+        const burn = Math.min((6.5 + e.mass * 0.007) * dt, e.mass - MIN_BOOST_MASS + 0.01);
         e.mass -= burn; e.dropAcc += burn * 0.8;
         if (e.dropAcc > 0.9 + e.mass * 0.0008) {
           const o = e.at(e.len, {});
@@ -435,7 +441,7 @@
           e.dropAcc = 0;
         }
       }
-      e.shown += (e.mass - e.shown) * (1 - Math.exp(-1.8 * dt));
+      e.shown += (e.mass - e.shown) * (1 - Math.exp(-2.6 * dt));
       e.resize(); e.follow(ox, oy);
     }
 
@@ -448,14 +454,14 @@
 
     updateFood(dt) {
       for (const e of this.eels) {
-        const mx = e.x + Math.cos(e.ang) * e.r * 0.6, my = e.y + Math.sin(e.ang) * e.r * 0.6, reach = e.r * 1.25 + 26;
+        const mx = e.x + Math.cos(e.ang) * e.r * 0.6, my = e.y + Math.sin(e.ang) * e.r * 0.6, reach = e.r * 1.25 + 32;
         const x0 = clamp(((mx - reach + HALF) / FCELL) | 0, 0, FCOLS - 1), x1 = clamp(((mx + reach + HALF) / FCELL) | 0, 0, FCOLS - 1);
         const y0 = clamp(((my - reach + HALF) / FCELL) | 0, 0, FCOLS - 1), y1 = clamp(((my + reach + HALF) / FCELL) | 0, 0, FCOLS - 1);
         for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) {
           const cell = this.fcells[j * FCOLS + i];
           for (let k = cell.length - 1; k >= 0; k--) {
             const f = cell[k], dx = f.x - mx, dy = f.y - my;
-            if (dx * dx + dy * dy < reach * reach && this.time > f.born + 0.2) { this.removeFood(f); f.by = e; f.t = 0; f.sx = undefined; this.eating.push(f); }
+            if (dx * dx + dy * dy < reach * reach && this.time > f.born + 0.08) { this.removeFood(f); f.by = e; f.t = 0; f.sx = undefined; this.eating.push(f); }
           }
         }
         for (let k = this.darters.length - 1; k >= 0; k--) {
@@ -468,7 +474,7 @@
       }
       for (let k = this.eating.length - 1; k >= 0; k--) {
         const f = this.eating[k], e = f.by;
-        f.t += dt / 0.26;
+        f.t += dt / 0.19;
         if (f.t >= 1) {
           if (!e.dead) { e.mass += f.v; this.swallow(e, 0.3); if (e.isPlayer) this.events.push({ type: 'eat', eel: e, v: f.v, x: f.x, y: f.y }); }
           this.eating[k] = this.eating[this.eating.length - 1]; this.eating.pop();
@@ -478,7 +484,7 @@
         let sp = 70, turn = Math.sin(this.time * 2 + q.seed) * 1.4;
         for (const e of this.eels) {
           const dx = q.x - e.x, dy = q.y - e.y;
-          if (dx * dx + dy * dy < 48400) { sp = 275; turn = clamp(angDiff(q.ang, Math.atan2(dy, dx)) * 6, -5, 5); break; }
+          if (dx * dx + dy * dy < 48400) { sp = 370; turn = clamp(angDiff(q.ang, Math.atan2(dy, dx)) * 6, -5, 5); break; }
         }
         if (Math.hypot(q.x, q.y) > WORLD_R - 220) turn = clamp(angDiff(q.ang, Math.atan2(-q.y, -q.x)) * 8, -8, 8);
         q.ang += turn * dt; q.x += Math.cos(q.ang) * sp * dt; q.y += Math.sin(q.ang) * sp * dt;

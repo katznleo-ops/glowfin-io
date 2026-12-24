@@ -1,35 +1,30 @@
-# Simple .IO Game
+# Glowfin
 
-A lightweight, high-performance HTML5 Canvas 2D `.io` game arena.
+A single-player arena game for the browser. You are a small glowing eel in a deep-sea arena with 52 computer-controlled eels. Eat plankton, grow long, and make the others swim into you.
 
-🎮 **Play Online**: [https://katznleo-ops.github.io/simple-io-game1/](https://katznleo-ops.github.io/simple-io-game1/)
+**Play:** https://katznleo-ops.github.io/simple-io-game1/ (or just open `index.html`; there is nothing to install or build)
 
----
+## Controls
 
-## 🕹️ Controls & Mechanics
+| | Steer | Dash |
+|---|---|---|
+| Mouse | Point | Hold click |
+| Keyboard | Left/Right or A/D | Space, Up or W |
+| Touch | Drag anywhere | Dash button, or double-tap and hold |
 
-- **Mouse / Cursor**: Direct your blob towards the cursor.
-- **Spacebar / Left Mouse Click / Touch**: **Speed Boost**
-  - Accelerates movement by **+75%** (`1.75x`).
-  - Burns mass proportional to current size (smaller blobs boost cheaply, giants burn heavier mass).
-  - Silent boost: no visual giveaways to other competitors.
-- **Food Pellets**:
-  - Outlined in crisp white borders.
-  - Multi-colored pellets award **+3.5 mass**.
-  - Rare Mega Pellets award **+8.0 mass**.
-- **Collisions & Combat**:
-  - Whenever two entities collide, the smaller entity is instantly consumed—**even if it has only 1 less size**.
-  - In a rare exact tie, the player prevails.
-- **Game Over & Respawn**:
-  - Review your run's stats upon being consumed.
-  - Press **Space**, **Enter**, or click **Respawn** to jump straight back into the action.
+M turns sound off and on.
 
----
+## Rules
 
-## 🚀 Features
+- If your head touches another eel, you die. Crossing your own body is safe.
+- The glowing rim of the arena is deadly.
+- Dashing burns size and leaves a trail of food.
+- Dead eels turn into a rich trail of plankton.
+- Lanternfish dart away from you, but are worth 30.
 
-- **Circular Arena**: 1800px radius map with glowing boundary clamping and dynamic relative motion grid.
-- **Smooth Auto-Zoom Camera**: Scales out as your blob grows, keeping your surrounding field of view clear.
-- **Autonomous AI Competitors**: 16 bots continuously compete, hunt prey, flee predators, and strategically boost.
-- **Real-Time Leaderboard**: Tracks the top 7 blobs in the arena.
-- **Radar Minimap**: Real-time positions for all entities.
+## Code
+
+- `js/sim.js`: rules, collisions and bot behaviour, with no drawing code. Tuning values are at the top.
+- `js/render.js`: seabed, plankton, eels and their patterns (`SKINS`).
+- `js/main.js`: input, camera, score display, sound and the main loop.
+- `test/sim.test.js`: rule checks plus a simulated run of the arena. Run `node test/sim.test.js`.

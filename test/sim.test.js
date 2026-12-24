@@ -1,0 +1,60 @@
+// Run everything:  node test/sim.test.js
+// One part only:   node test/sim.test.js rules | ecosystem
+const assert = require('assert');
+const { spawn } = require('child_process');
+const { World } = require('../js/sim.js');
+
+function rules() {
+  // Collisions: a head meeting another body dies, and drops food.
+  {
+    const w = new World({ bots: 0, food: 0 });
+    const a = w.spawnPlayer('a', 0);
+    const Eel = a.constructor;
+    a.x = 0; a.y = 0; a.ang = a.want = 0; a.age = 5; a.layPath(false);
+    const b = w.add(new Eel(999, 60, 90, Math.PI / 2, 60, 1, 'b')); b.age = 5; b.layPath(false);
+    for (let i = 0; i < 60 && !a.dead; i++) w.step(1 / 60);
+    assert(a.dead && !b.dead, 'the eel that ran into a body dies, the other survives');
+    assert.strictEqual(b.kills, 1); assert(w.food.length >= 8, 'remains are left behind');
+  }
+  // Crossing your own body is safe; leaving the arena is not.
+  {
+    const w = new World({ bots: 0, food: 0 }), p = w.spawnPlayer('p', 0);
+    p.x = p.y = 0; p.mass = p.shown = 800; p.resize(); p.layPath(false);
+    for (let i = 0; i < 600; i++) { p.want = p.ang + 1; w.step(1 / 60); }
+    assert(!p.dead, 'coiling over yourself is safe');
+    p.mass = 100; p.boostWanted = true; for (let i = 0; i < 60; i++) w.step(1 / 60);
+    assert(p.mass < 100, 'boosting burns mass');
+    p.boostWanted = false; for (let i = 0; i < 60 * 60 && !p.dead; i++) { p.want = 0; w.step(1 / 60); }
+    assert(p.dead, 'the edge is deadly');
+  }
+}
+
+// Population stays stable, bots mostly avoid walls, and giants can emerge.
+function ecosystem() {
+  const w = new World(), mins = 5, n = mins * 3600, modes = {}, log = [];
+  let worst = 0, total = 0, life = 0, dead = 0;
+  for (let i = 0; i < n; i++) {
+    const t = process.hrtime.bigint(); w.step(1 / 60);
+    const ms = Number(process.hrtime.bigint() - t) / 1e6;
+    worst = Math.max(worst, ms); total += ms;
+    for (const v of w.events) if (v.type === 'death') {
+      const k = v.eel.ai.mode + (v.eel.boosting ? '+boost' : ''); modes[k] = (modes[k] || 0) + 1; life += v.eel.age; dead++;
+    }
+    w.events.length = 0;
+    if (i % 3600 === 3599) { const r = w.ranking(); log.push(`${(i + 1) / 3600}m deaths ${w.stats.deaths} top ${r.slice(0, 6).map(e => e.mass | 0)} median ${r[r.length >> 1].mass | 0}`); }
+  }
+  console.log(log.join('\n') + `\ndeaths while ${JSON.stringify(modes)}, mean life ${(life / dead).toFixed(0)}s, wall ${w.stats.wall}, food ${w.food.length}, step avg ${(total / n).toFixed(2)}ms worst ${worst.toFixed(1)}ms\n`);
+  assert(w.eels.length > 40 && w.stats.deaths > mins * 4 && w.stats.wall <= w.stats.deaths * 0.2);
+  for (const e of w.eels) assert(Number.isFinite(e.x + e.y + e.mass));
+}
+
+const parts = { rules, ecosystem };
+if (parts[process.argv[2]]) parts[process.argv[2]]();
+else {
+  // Independent parts, run side by side.
+  for (const p of ['rules', 'ecosystem', 'ecosystem']) {
+    spawn(process.execPath, [__filename, p], { stdio: 'inherit' }).on('exit', c => {
+      console.log(`${p}: ${c === 0 ? 'ok' : 'FAILED'}`); if (c !== 0) process.exitCode = 1;
+    });
+  }
+}

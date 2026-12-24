@@ -5,7 +5,8 @@
 
   const TAU = Math.PI * 2;
   const WORLD_R = 4300;
-  const SP = 9;                 // distance between recorded path points
+  const SP = 9;                 // distance between body points
+  const DRAG = 0.6;             // 0: body retraces the head's path, 1: drags like a loose rope
   const SPEED = 195;
   const BOOST_SPEED = 440;
   const START_MASS = 16;
@@ -42,19 +43,22 @@
     return t >= 1 ? 1 : 0.16 + 0.84 * Math.sin(Math.max(0, t) * Math.PI / 2);
   }
 
+  // A dead eel breaks up from head to tail; u is 0 at the head, 1 at the tail.
+  const dissolveAt = u => u * 0.7;
+
   class Eel {
     constructor(id, x, y, ang, mass, skin, name) {
       this.id = id; this.x = x; this.y = y; this.ang = ang; this.want = ang;
       this.mass = mass; this.shown = mass;
       this.skin = skin; this.name = name;
       this.boostWanted = false; this.boosting = false; this.glow = 0; this.speed = SPEED;
-      this.dead = false; this.kills = 0; this.age = 0; this.dropAcc = 0; this.gulp = 0;
+      this.dead = false; this.kills = 0; this.age = 0; this.dropAcc = 0; this.gulp = 0; this.gulpTo = 0;
+      this.bulges = []; this.diedAt = 0;
       this.isPlayer = false; this.ai = null;
-      this.px = []; this.py = []; this.first = 0;   // path, oldest first; live from `first`
+      this.px = []; this.py = [];   // body points every SP behind the head, nearest first
       this.resize();
     }
     resize() { this.len = lengthFor(this.shown); this.r = radiusFor(this.shown); }
-    count() { return this.px.length - this.first; }
     layPath(wiggly) {
       const n = Math.ceil(this.len / SP) + 2, bx = [], by = [];
       let x = this.x, y = this.y, a = this.ang + Math.PI, w = 0;
@@ -68,29 +72,35 @@
         x += Math.cos(a) * SP; y += Math.sin(a) * SP;
         bx.push(x); by.push(y);
       }
-      this.px = bx.reverse(); this.py = by.reverse(); this.first = 0;
+      this.px = bx; this.py = by;
     }
-    record() {
-      for (;;) {
-        const k = this.px.length - 1, dx = this.x - this.px[k], dy = this.y - this.py[k], d = Math.hypot(dx, dy);
-        if (d < SP) break;
-        this.px.push(this.px[k] + dx / d * SP); this.py.push(this.py[k] + dy / d * SP);
+    // Pull the body along after the head has moved from (ox, oy). Each point
+    // cuts slightly inside the one ahead, so a held circle winds inwards.
+    follow(ox, oy) {
+      const px = this.px, py = this.py, need = Math.ceil(this.len / SP) + 1;
+      while (px.length > need) { px.pop(); py.pop(); }
+      let ax = this.x, ay = this.y, hx = Math.cos(this.ang), hy = Math.sin(this.ang);
+      const tight = this.r * 1.3, ease = this.r * 1.5;
+      for (let i = 0; i < px.length; i++) {
+        const x = px[i], y = py[i], moved = Math.hypot(ax - ox, ay - oy);
+        let sx = ox - x, sy = oy - y; const sl = Math.hypot(sx, sy) || 1; sx /= sl; sy /= sl;
+        // Ease off where the bend is already as tight as the body allows.
+        const bend = Math.abs(hx * sy - hy * sx), radius = bend > 1e-4 ? SP / bend : 1e9;
+        const keep = moved * (1 - DRAG * clamp((radius - tight) / ease, 0, 1));
+        const dx = x + sx * keep - ax, dy = y + sy * keep - ay, d = Math.hypot(dx, dy) || 1;
+        ox = x; oy = y; hx = sx; hy = sy;
+        ax = px[i] = ax + dx / d * SP; ay = py[i] = ay + dy / d * SP;
       }
-      const need = Math.ceil(this.len / SP) + 2;
-      this.first = Math.max(this.first, this.px.length - need);
-      if (this.first > 400) { this.px.splice(0, this.first); this.py.splice(0, this.first); this.first = 0; }
+      while (px.length < need) {
+        const k = px.length - 1;
+        px.push(2 * px[k] - px[k - 1]); py.push(2 * py[k] - py[k - 1]);
+      }
     }
     // Point at distance d behind the head.
     at(d, out) {
-      const k = this.px.length - 1;
-      const f = Math.hypot(this.x - this.px[k], this.y - this.py[k]);
-      let ax, ay, bx, by, t;
-      if (d < f) { ax = this.x; ay = this.y; bx = this.px[k]; by = this.py[k]; t = d / (f || 1); }
-      else {
-        const q = (d - f) / SP, i = Math.floor(q), a = Math.max(this.first, k - i), b = Math.max(this.first, a - 1);
-        ax = this.px[a]; ay = this.py[a]; bx = this.px[b]; by = this.py[b]; t = q - i;
-      }
-      out.x = ax + (bx - ax) * t; out.y = ay + (by - ay) * t;
+      const n = this.px.length, q = Math.min(d / SP, n), i = Math.min(n - 1, Math.floor(q)), t = q - i;
+      const ax = i ? this.px[i - 1] : this.x, ay = i ? this.py[i - 1] : this.y;
+      out.x = ax + (this.px[i] - ax) * t; out.y = ay + (this.py[i] - ay) * t;
       return out;
     }
   }
@@ -104,7 +114,7 @@
       this.skins = opts.skins || 10;
       this.time = 0; this.nextId = 1;
       this.eels = []; this.byId = new Map(); this.player = null;
-      this.food = []; this.eating = []; this.darters = [];
+      this.food = []; this.eating = []; this.fading = []; this.darters = [];
       this.fcells = Array.from({ length: FCOLS * FCOLS }, () => []);
       this.fsum = new Float32Array(FCOLS * FCOLS);
       this.head = new Int32Array(BCOLS * BCOLS);
@@ -150,7 +160,7 @@
         const nx = n.x + rand(-90, 90), ny = n.y + rand(-90, 90);
         if (Math.hypot(nx, ny) < WORLD_R - 60) { x = nx; y = ny; }
       }
-      this.addFood(x, y, Math.random() < 0.12 ? 2.4 : rand(0.7, 1.4), (Math.random() * 10) | 0, false);
+      this.addFood(x, y, 0.4 + 4.8 * Math.pow(Math.random(), 3.6), (Math.random() * 10) | 0, false);
     }
     spawnDarter() {
       const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * WORLD_R * 0.9;
@@ -167,7 +177,7 @@
         if (avoid && Math.hypot(x - this.focus.x, y - this.focus.y) < avoid) continue;
         let d = 1e9;
         for (const e of this.eels) {
-          for (let k = e.first; k < e.px.length; k += 8) d = Math.min(d, Math.hypot(e.px[k] - x, e.py[k] - y));
+          for (let k = 0; k < e.px.length; k += 8) d = Math.min(d, Math.hypot(e.px[k] - x, e.py[k] - y));
           d = Math.min(d, Math.hypot(e.x - x, e.y - y));
         }
         if (d > bs) { bs = d; best = { x, y }; }
@@ -199,15 +209,17 @@
 
     kill(e, by) {
       if (e.dead) return;
-      e.dead = true; this.byId.delete(e.id);
+      e.dead = true; e.diedAt = this.time; this.fading.push(e); this.byId.delete(e.id);
       this.stats.deaths++; if (!by) this.stats.wall++;
       if (by) by.kills++;
-      const n = clamp(Math.round(e.len / 13), 8, 260), v = Math.max(1.2, e.mass * 0.72 / n), o = {};
+      const n = clamp(Math.round(e.len / 11), 12, 380), v = Math.max(0.7, e.mass * 0.72 / n), o = {};
       for (let i = 0; i < n; i++) {
         e.at(e.len * (i + 0.5) / n, o);
-        const x = o.x + rand(-1, 1) * e.r * 0.9, y = o.y + rand(-1, 1) * e.r * 0.9, d = Math.hypot(x, y);
+        const x = o.x + rand(-1, 1) * e.r * 1.3, y = o.y + rand(-1, 1) * e.r * 1.3, d = Math.hypot(x, y);
         const k = d > WORLD_R - 30 ? (WORLD_R - 30) / d : 1;
-        this.addFood(x * k, y * k, v * rand(0.7, 1.3), -1 - e.skin, true);
+        const u = Math.random(), f = this.addFood(x * k, y * k, v * (0.4 + 1.8 * u * u), -1 - e.skin, true);
+        // Released as the dissolve passes this part of the body, drifting out to rest.
+        f.born = this.time + dissolveAt((i + 0.5) / n) + 0.12; f.sx = o.x; f.sy = o.y;
       }
       this.events.push({ type: 'death', eel: e, by });
       if (!e.isPlayer) this.respawns.push(this.time + rand(1, 5));
@@ -218,10 +230,10 @@
       this.head.fill(-1);
       let n = 0;
       for (const e of this.eels) {
-        const k = e.px.length - 1, stride = e.r > 24 ? 2 : 1;
-        for (let i = -1; k - i >= e.first; i += i < 0 ? 1 : stride) {
-          const x = i < 0 ? e.x : e.px[k - i], y = i < 0 ? e.y : e.py[k - i];
-          const d = Math.max(0, i) * SP;
+        const last = e.px.length, stride = e.r > 24 ? 2 : 1;
+        for (let i = 0; i <= last; i += stride) {
+          const x = i ? e.px[i - 1] : e.x, y = i ? e.py[i - 1] : e.y;
+          const d = i * SP;
           if (d > e.len || n >= this.cap) break;
           const c = clamp(((y + HALF) / BCELL) | 0, 0, BCOLS - 1) * BCOLS + clamp(((x + HALF) / BCELL) | 0, 0, BCOLS - 1);
           this.bx[n] = x; this.by[n] = y; this.br[n] = e.r * taper(d, e.len); this.bid[n] = e.id;
@@ -399,6 +411,7 @@
         this.respawns.splice(i, 1);
         this.spawnBot(Math.random() < 0.15 ? rand(150, 600) : rand(16, 70), false);
       }
+      this.fading = this.fading.filter(e => t - e.diedAt < 1.4);
       for (let i = 0; i < 5 && this.food.length < this.foodTarget; i++) this.spawnFood();
     }
 
@@ -407,9 +420,11 @@
       e.boosting = e.boostWanted && e.mass > MIN_BOOST_MASS;
       e.speed += ((e.boosting ? BOOST_SPEED : SPEED) - e.speed) * (1 - Math.exp(-9 * dt));
       e.glow += ((e.boosting ? 1 : 0) - e.glow) * (1 - Math.exp(-8 * dt));
-      e.gulp *= Math.exp(-6 * dt);
+      e.gulpTo *= Math.exp(-5 * dt); e.gulp += (e.gulpTo - e.gulp) * (1 - Math.exp(-12 * dt));
+      for (let i = e.bulges.length - 1; i >= 0; i--) if ((e.bulges[i] += (260 + e.r * 9) * dt) > Math.min(e.len, 900)) e.bulges.splice(i, 1);
       const d = angDiff(e.ang, e.want), lim = turnFor(e.r) * dt;
       e.ang += clamp(d * (1 - Math.exp(-16 * dt)), -lim, lim);
+      const ox = e.x, oy = e.y;
       e.x += Math.cos(e.ang) * e.speed * dt; e.y += Math.sin(e.ang) * e.speed * dt;
       if (e.boosting) {
         const burn = Math.min((5 + e.mass * 0.006) * dt, e.mass - MIN_BOOST_MASS + 0.01);
@@ -420,8 +435,15 @@
           e.dropAcc = 0;
         }
       }
-      e.shown += (e.mass - e.shown) * (1 - Math.exp(-3 * dt));
-      e.resize(); e.record();
+      e.shown += (e.mass - e.shown) * (1 - Math.exp(-1.8 * dt));
+      e.resize(); e.follow(ox, oy);
+    }
+
+    // A mouthful widens the head a little, then travels down the body.
+    swallow(e, k) {
+      e.gulpTo = Math.min(1, e.gulpTo + k);
+      const last = e.bulges[e.bulges.length - 1];
+      if (e.bulges.length < 6 && (last === undefined || last > e.r * 5)) e.bulges.push(0);
     }
 
     updateFood(dt) {
@@ -433,22 +455,22 @@
           const cell = this.fcells[j * FCOLS + i];
           for (let k = cell.length - 1; k >= 0; k--) {
             const f = cell[k], dx = f.x - mx, dy = f.y - my;
-            if (dx * dx + dy * dy < reach * reach) { this.removeFood(f); f.by = e; f.t = 0; this.eating.push(f); }
+            if (dx * dx + dy * dy < reach * reach && this.time > f.born + 0.2) { this.removeFood(f); f.by = e; f.t = 0; f.sx = undefined; this.eating.push(f); }
           }
         }
         for (let k = this.darters.length - 1; k >= 0; k--) {
           const q = this.darters[k];
           if (Math.hypot(q.x - mx, q.y - my) < e.r + 14) {
             this.darters.splice(k, 1); this.spawnDarter();
-            e.mass += 30; e.gulp = 1; this.events.push({ type: 'eat', eel: e, v: 30, x: q.x, y: q.y });
+            e.mass += 30; this.swallow(e, 1); this.events.push({ type: 'eat', eel: e, v: 30, x: q.x, y: q.y });
           }
         }
       }
       for (let k = this.eating.length - 1; k >= 0; k--) {
         const f = this.eating[k], e = f.by;
-        f.t += dt / 0.16;
+        f.t += dt / 0.26;
         if (f.t >= 1) {
-          if (!e.dead) { e.mass += f.v; e.gulp = Math.min(1, e.gulp + 0.35); if (e.isPlayer) this.events.push({ type: 'eat', eel: e, v: f.v, x: f.x, y: f.y }); }
+          if (!e.dead) { e.mass += f.v; this.swallow(e, 0.3); if (e.isPlayer) this.events.push({ type: 'eat', eel: e, v: f.v, x: f.x, y: f.y }); }
           this.eating[k] = this.eating[this.eating.length - 1]; this.eating.pop();
         }
       }
@@ -464,6 +486,6 @@
     }
   }
 
-  root.Sim = { World, Eel, WORLD_R, SPEED, BOOST_SPEED, MIN_BOOST_MASS, TAU, clamp, angDiff, taper, radiusFor };
+  root.Sim = { World, Eel, WORLD_R, SPEED, BOOST_SPEED, MIN_BOOST_MASS, TAU, clamp, angDiff, taper, radiusFor, dissolveAt };
   if (typeof module !== 'undefined') module.exports = root.Sim;
 })(typeof window !== 'undefined' ? window : globalThis);

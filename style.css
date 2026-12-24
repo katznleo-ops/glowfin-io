@@ -1,0 +1,43 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #04121c; color: #e4f6f4;
+  font-family: "Trebuchet MS", "Avenir Next", "Segoe UI", system-ui, sans-serif; user-select: none; -webkit-user-select: none; touch-action: none; }
+[hidden] { display: none !important; }
+#sea { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+#hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 1px 3px #000a; }
+#board { position: absolute; top: max(14px, env(safe-area-inset-top)); right: 16px; margin: 0; padding: 8px 12px 8px 4px; width: 216px; border-radius: 12px; background: #04121ca6; list-style: none; font-size: 14px; line-height: 1.5; }
+#board li { display: flex; gap: 8px; opacity: .85; }
+#board li i { width: 1.4em; text-align: right; font-style: normal; opacity: .55; }
+#board li span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#board li b { font-weight: 600; font-variant-numeric: tabular-nums; }
+#board li.me { opacity: 1; font-weight: 700; }
+#stats { position: absolute; left: 20px; bottom: max(16px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; }
+#stats b { font-size: 30px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+#stats span { font-size: 14px; opacity: .75; }
+#sonar { position: absolute; right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); width: 124px; height: 124px; }
+#toast { position: absolute; top: 17%; width: 100%; text-align: center; font-size: 21px; font-weight: 700; color: #ffd98a; opacity: 0; transition: opacity .3s; }
+#toast.on { opacity: 1; }
+#dash { position: absolute; left: 24px; bottom: 96px; width: 92px; height: 92px; border-radius: 50%; border: 2px solid #7ff0dd88; background: #0b3a4688; color: inherit; font-family: inherit; font-weight: 700; font-size: 16px; pointer-events: auto; touch-action: none; }
+
+#menu { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px; text-align: center;
+  background: radial-gradient(ellipse at center, #04121ce0 0%, #04121c99 45%, #04121c33 100%); transition: opacity .35s; }
+#menu.off { opacity: 0; pointer-events: none; visibility: hidden; transition: opacity .35s, visibility 0s .35s; }
+h1 { margin: 0; font-size: clamp(52px, 11vw, 104px); line-height: 1; letter-spacing: -.03em; color: #7ff0dd; text-shadow: 0 0 38px #2fd6bb88; }
+#tag, #result { margin: 10px 0 22px; font-size: 18px; }
+#result { color: #ffd98a; line-height: 1.5; white-space: pre-line; }
+form { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+input { width: 280px; padding: 13px 18px; border: 2px solid #2c6f7a; border-radius: 14px; background: #062533; color: inherit; font-family: inherit; font-size: 18px; text-align: center; outline: none; user-select: text; -webkit-user-select: text; }
+input::placeholder { color: #8fb6ba; }
+input:focus, button:focus-visible { border-color: #7ff0dd; outline: 2px solid #7ff0dd55; }
+#picker { display: flex; align-items: center; }
+#preview { width: 280px; height: 90px; }
+#picker button { width: 44px; height: 44px; border: 2px solid transparent; border-radius: 12px; background: none; color: #7ff0dd; font-size: 34px; line-height: 1; cursor: pointer; }
+#picker button:hover { background: #0d3947; }
+#play { width: 280px; padding: 14px; border: 2px solid transparent; border-radius: 14px; background: #ffd36b; color: #2b1c00; font-family: inherit; font-weight: 700; font-size: 20px; cursor: pointer; }
+#play:hover { background: #ffe09a; }
+#help { max-width: 430px; margin: 20px 0 0; font-size: 14px; line-height: 1.5; color: #a9cdd0; }
+@media (max-width: 640px), (max-height: 480px) {
+  #board { width: 140px; font-size: 11px; } #board li:nth-child(n+6):not(.me) { display: none; }
+  #sonar { width: 84px; height: 84px; } #stats b { font-size: 24px; }
+}
+@media (max-height: 480px) { h1 { font-size: 44px; } #tag, #help { display: none; } #result { margin: 4px 0; font-size: 14px; } form { gap: 6px; } #preview { height: 60px; width: 187px; } input, #play { padding: 8px; } }

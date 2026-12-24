@@ -1,0 +1,469 @@
+/* Glowfin simulation: eels, plankton, collisions and bot brains.
+   No DOM access, so it runs in the browser and in Node (see test/). */
+(function (root) {
+  'use strict';
+
+  const TAU = Math.PI * 2;
+  const WORLD_R = 4300;
+  const SP = 9;                 // distance between recorded path points
+  const SPEED = 195;
+  const BOOST_SPEED = 440;
+  const START_MASS = 16;
+  const MIN_BOOST_MASS = 12;
+  const MAX_R = 46;
+  const BCELL = 100;            // body grid cell, must exceed 2 * MAX_R
+  const FCELL = 150;            // food grid cell
+  const HALF = WORLD_R + 300;
+  const BCOLS = Math.ceil(HALF * 2 / BCELL);
+  const FCOLS = Math.ceil(HALF * 2 / FCELL);
+
+  const NAMES = ['mossy', 'Captain Brine', 'zed', 'noodle', 'Kelpie', 'juno', 'tidepool', 'BigTuna', 'ok then',
+    'murk', 'Salty Dan', 'pebble', 'NightSwim', 'lol hi', 'fathom', 'wobble', 'Inky', 'driftwood', 'no brakes',
+    'Marlow', 'squish', 'deepcut', 'anchovy', 'Bubbles', 'ghostnet', 'pls no', 'Undertow', 'coral', 'jelly legs',
+    'Barnacle', 'sleepy', 'riptide', 'Otto', 'mina', 'slowpoke', 'krill bill', 'Trench Coat', 'eelon', 'brb',
+    'plankton fan', 'Nori', 'sir loops', 'dont chase me', 'Pip', 'lantern', 'hugo', 'wet sock', 'Sable', 'quiet one',
+    'loop de loop', 'Fenn', 'gulp', 'saltlick', 'Mako', 'snacktime', 'Orla', 'low tide', 'zigzag', 'teacup', ''];
+
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const pick = a => a[(Math.random() * a.length) | 0];
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+  function angDiff(a, b) {
+    let d = (b - a) % TAU;
+    if (d > Math.PI) d -= TAU; else if (d < -Math.PI) d += TAU;
+    return d;
+  }
+
+  const lengthFor = m => 110 + 11 * Math.pow(m, 0.78);
+  const radiusFor = m => Math.min(MAX_R, 8 + 2.2 * Math.pow(m, 0.3));
+  const turnFor = r => 4.5 / (1 + (r - 12) * 0.045);
+  // Body is full width for most of its length and narrows to a tail.
+  function taper(d, len) {
+    const t = (len - d) / Math.min(len * 0.45, 420);
+    return t >= 1 ? 1 : 0.16 + 0.84 * Math.sin(Math.max(0, t) * Math.PI / 2);
+  }
+
+  class Eel {
+    constructor(id, x, y, ang, mass, skin, name) {
+      this.id = id; this.x = x; this.y = y; this.ang = ang; this.want = ang;
+      this.mass = mass; this.shown = mass;
+      this.skin = skin; this.name = name;
+      this.boostWanted = false; this.boosting = false; this.glow = 0; this.speed = SPEED;
+      this.dead = false; this.kills = 0; this.age = 0; this.dropAcc = 0; this.gulp = 0;
+      this.isPlayer = false; this.ai = null;
+      this.px = []; this.py = []; this.first = 0;   // path, oldest first; live from `first`
+      this.resize();
+    }
+    resize() { this.len = lengthFor(this.shown); this.r = radiusFor(this.shown); }
+    count() { return this.px.length - this.first; }
+    layPath(wiggly) {
+      const n = Math.ceil(this.len / SP) + 2, bx = [], by = [];
+      let x = this.x, y = this.y, a = this.ang + Math.PI, w = 0;
+      const lim = 0.75 * SP * turnFor(this.r) / SPEED;
+      for (let i = 0; i < n; i++) {
+        if (wiggly) {
+          w = clamp(w + rand(-0.03, 0.03), -lim, lim);
+          if (Math.hypot(x, y) > WORLD_R - 250) w = Math.sign(angDiff(a, Math.atan2(-y, -x)) || 1) * lim;
+          a += w;
+        }
+        x += Math.cos(a) * SP; y += Math.sin(a) * SP;
+        bx.push(x); by.push(y);
+      }
+      this.px = bx.reverse(); this.py = by.reverse(); this.first = 0;
+    }
+    record() {
+      for (;;) {
+        const k = this.px.length - 1, dx = this.x - this.px[k], dy = this.y - this.py[k], d = Math.hypot(dx, dy);
+        if (d < SP) break;
+        this.px.push(this.px[k] + dx / d * SP); this.py.push(this.py[k] + dy / d * SP);
+      }
+      const need = Math.ceil(this.len / SP) + 2;
+      this.first = Math.max(this.first, this.px.length - need);
+      if (this.first > 400) { this.px.splice(0, this.first); this.py.splice(0, this.first); this.first = 0; }
+    }
+    // Point at distance d behind the head.
+    at(d, out) {
+      const k = this.px.length - 1;
+      const f = Math.hypot(this.x - this.px[k], this.y - this.py[k]);
+      let ax, ay, bx, by, t;
+      if (d < f) { ax = this.x; ay = this.y; bx = this.px[k]; by = this.py[k]; t = d / (f || 1); }
+      else {
+        const q = (d - f) / SP, i = Math.floor(q), a = Math.max(this.first, k - i), b = Math.max(this.first, a - 1);
+        ax = this.px[a]; ay = this.py[a]; bx = this.px[b]; by = this.py[b]; t = q - i;
+      }
+      out.x = ax + (bx - ax) * t; out.y = ay + (by - ay) * t;
+      return out;
+    }
+  }
+
+  class World {
+    constructor(opts) {
+      opts = opts || {};
+      this.R = WORLD_R;
+      this.botCount = opts.bots === undefined ? 52 : opts.bots;
+      this.foodTarget = opts.food === undefined ? 2700 : opts.food;
+      this.skins = opts.skins || 10;
+      this.time = 0; this.nextId = 1;
+      this.eels = []; this.byId = new Map(); this.player = null;
+      this.food = []; this.eating = []; this.darters = [];
+      this.fcells = Array.from({ length: FCOLS * FCOLS }, () => []);
+      this.fsum = new Float32Array(FCOLS * FCOLS);
+      this.head = new Int32Array(BCOLS * BCOLS);
+      this.cap = 1 << 16;
+      this.nxt = new Int32Array(this.cap); this.bx = new Float32Array(this.cap); this.by = new Float32Array(this.cap);
+      this.br = new Float32Array(this.cap); this.bid = new Int32Array(this.cap); this.bn = 0;
+      this.events = []; this.respawns = []; this.focus = { x: 0, y: 0 };
+      this.stats = { deaths: 0, wall: 0 };
+      for (let i = 0; i < this.foodTarget; i++) this.spawnFood();
+      for (let i = 0; i < 9; i++) this.spawnDarter();
+      for (let i = 0; i < this.botCount; i++) {
+        // A few giants, a middle class, and plenty of small fry.
+        const u = i / this.botCount;
+        const m = u < 0.06 ? rand(2500, 6000) : u < 0.2 ? rand(800, 2200) : u < 0.5 ? rand(150, 700) : rand(16, 130);
+        this.spawnBot(m, true);
+      }
+      this.buildGrid();
+    }
+
+    /* ---------- plankton ---------- */
+    fcell(x, y) {
+      return clamp(((y + HALF) / FCELL) | 0, 0, FCOLS - 1) * FCOLS + clamp(((x + HALF) / FCELL) | 0, 0, FCOLS - 1);
+    }
+    addFood(x, y, v, hue, loot) {
+      const c = this.fcell(x, y);
+      const f = { x, y, v, hue, loot, c, seed: Math.random() * 1000, born: this.time, by: null, t: 0 };
+      this.food.push(f); f.i = this.food.length - 1;
+      this.fcells[c].push(f); this.fsum[c] += v;
+      return f;
+    }
+    removeFood(f) {
+      const last = this.food.pop();
+      if (last !== f) { this.food[f.i] = last; last.i = f.i; }
+      const cell = this.fcells[f.c], k = cell.indexOf(f);
+      cell[k] = cell[cell.length - 1]; cell.pop();
+      this.fsum[f.c] = cell.length ? this.fsum[f.c] - f.v : 0;
+    }
+    spawnFood() {
+      const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * (WORLD_R - 60);
+      let x = Math.cos(a) * r, y = Math.sin(a) * r;
+      if (Math.random() < 0.35 && this.food.length) {       // loose patches
+        const n = this.food[(Math.random() * this.food.length) | 0];
+        const nx = n.x + rand(-90, 90), ny = n.y + rand(-90, 90);
+        if (Math.hypot(nx, ny) < WORLD_R - 60) { x = nx; y = ny; }
+      }
+      this.addFood(x, y, Math.random() < 0.12 ? 2.4 : rand(0.7, 1.4), (Math.random() * 10) | 0, false);
+    }
+    spawnDarter() {
+      const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * WORLD_R * 0.9;
+      this.darters.push({ x: Math.cos(a) * r, y: Math.sin(a) * r, ang: Math.random() * TAU, hue: (Math.random() * 10) | 0, seed: Math.random() * 100 });
+    }
+
+    /* ---------- eels ---------- */
+    add(e) { this.eels.push(e); this.byId.set(e.id, e); return e; }
+    openSpot(clear, avoid, spread) {
+      let best = { x: 0, y: 0 }, bs = -1;
+      for (let i = 0; i < 24; i++) {
+        const a = Math.random() * TAU, r = Math.sqrt(Math.random()) * WORLD_R * (spread || 0.86);
+        const x = Math.cos(a) * r, y = Math.sin(a) * r;
+        if (avoid && Math.hypot(x - this.focus.x, y - this.focus.y) < avoid) continue;
+        let d = 1e9;
+        for (const e of this.eels) {
+          for (let k = e.first; k < e.px.length; k += 8) d = Math.min(d, Math.hypot(e.px[k] - x, e.py[k] - y));
+          d = Math.min(d, Math.hypot(e.x - x, e.y - y));
+        }
+        if (d > bs) { bs = d; best = { x, y }; }
+        if (d > clear) break;
+      }
+      return best;
+    }
+    spawnBot(mass, initial) {
+      const p = this.openSpot(260, initial ? 0 : 1500);
+      const e = new Eel(this.nextId++, p.x, p.y, Math.random() * TAU, mass, (Math.random() * this.skins) | 0, pick(NAMES));
+      e.layPath(true);
+      e.ai = {
+        skill: rand(0.45, 1), aggro: Math.pow(Math.random(), 1.4), greed: rand(0.5, 1.4),
+        think: Math.random() * 0.1, plan: Math.random() * 0.4, lapse: 0,
+        mode: 'graze', gx: 0, gy: 0, target: 0, until: 0, rest: rand(2, 8), spin: Math.random() < 0.5 ? 1 : -1,
+        sway: Math.random() * 10, rush: false
+      };
+      return this.add(e);
+    }
+    spawnPlayer(name, skin) {
+      if (this.player && !this.player.dead) return this.player;
+      const p = this.openSpot(380, 0, 0.65);
+      const e = new Eel(this.nextId++, p.x, p.y, Math.atan2(-p.y, -p.x), START_MASS, skin, name);
+      e.isPlayer = true; e.layPath(false);
+      this.player = e;
+      return this.add(e);
+    }
+    ranking() { return this.eels.slice().sort((a, b) => b.mass - a.mass); }
+
+    kill(e, by) {
+      if (e.dead) return;
+      e.dead = true; this.byId.delete(e.id);
+      this.stats.deaths++; if (!by) this.stats.wall++;
+      if (by) by.kills++;
+      const n = clamp(Math.round(e.len / 13), 8, 260), v = Math.max(1.2, e.mass * 0.72 / n), o = {};
+      for (let i = 0; i < n; i++) {
+        e.at(e.len * (i + 0.5) / n, o);
+        const x = o.x + rand(-1, 1) * e.r * 0.9, y = o.y + rand(-1, 1) * e.r * 0.9, d = Math.hypot(x, y);
+        const k = d > WORLD_R - 30 ? (WORLD_R - 30) / d : 1;
+        this.addFood(x * k, y * k, v * rand(0.7, 1.3), -1 - e.skin, true);
+      }
+      this.events.push({ type: 'death', eel: e, by });
+      if (!e.isPlayer) this.respawns.push(this.time + rand(1, 5));
+    }
+
+    /* ---------- body grid ---------- */
+    buildGrid() {
+      this.head.fill(-1);
+      let n = 0;
+      for (const e of this.eels) {
+        const k = e.px.length - 1, stride = e.r > 24 ? 2 : 1;
+        for (let i = -1; k - i >= e.first; i += i < 0 ? 1 : stride) {
+          const x = i < 0 ? e.x : e.px[k - i], y = i < 0 ? e.y : e.py[k - i];
+          const d = Math.max(0, i) * SP;
+          if (d > e.len || n >= this.cap) break;
+          const c = clamp(((y + HALF) / BCELL) | 0, 0, BCOLS - 1) * BCOLS + clamp(((x + HALF) / BCELL) | 0, 0, BCOLS - 1);
+          this.bx[n] = x; this.by[n] = y; this.br[n] = e.r * taper(d, e.len); this.bid[n] = e.id;
+          this.nxt[n] = this.head[c]; this.head[c] = n++;
+        }
+      }
+      this.bn = n;
+    }
+    // Gap to the closest foreign body near (x, y); hitId is set to its owner.
+    gap(x, y, self) {
+      let best = BCELL; this.hitId = 0;
+      const cx = ((x + HALF) / BCELL) | 0, cy = ((y + HALF) / BCELL) | 0;
+      const x0 = Math.max(0, cx - 1), x1 = Math.min(BCOLS - 1, cx + 1), y0 = Math.max(0, cy - 1), y1 = Math.min(BCOLS - 1, cy + 1);
+      for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) {
+        for (let p = this.head[j * BCOLS + i]; p >= 0; p = this.nxt[p]) {
+          if (this.bid[p] === self) continue;
+          const dx = this.bx[p] - x, dy = this.by[p] - y, lim = best + this.br[p], d2 = dx * dx + dy * dy;
+          if (lim > 0 && d2 < lim * lim) { best = Math.sqrt(d2) - this.br[p]; this.hitId = this.bid[p]; }
+        }
+      }
+      return best;
+    }
+
+    /* ---------- bot brains ---------- */
+    planBot(e) {
+      const ai = e.ai, t = this.time;
+      if (Math.random() < 0.03 * (1 - ai.skill)) ai.lapse = t + rand(0.15, 0.45);
+      if ((ai.mode === 'cut' || ai.mode === 'coil') && t < ai.until && this.byId.has(ai.target)) return;
+      if (ai.mode === 'cut' || ai.mode === 'coil') ai.rest = t + rand(8, 24) * (e.mass > 1200 ? 2 : 1) * (1.3 - ai.aggro);
+      ai.mode = 'graze'; ai.rush = false;
+
+      if (t > ai.rest && e.mass > 40 && Math.random() < 0.06 + ai.aggro * 0.4) {
+        let best = null, bs = 0;
+        for (const o of this.eels) {
+          if (o === e || o.age < 4) continue;
+          const d = Math.hypot(o.x - e.x, o.y - e.y);
+          if (d > 620) continue;
+          const s = (1 - d / 700) * (0.6 + Math.random()) * (o.mass > 30 ? 1 : 0.4);
+          if (s > bs) { bs = s; best = o; }
+        }
+        if (best) {
+          const d = Math.hypot(best.x - e.x, best.y - e.y);
+          ai.target = best.id;
+          if (e.len > 1500 && best.len < e.len * 0.5 && d < 480 && Math.random() < 0.6) {
+            ai.mode = 'coil'; ai.until = t + rand(7, 13);
+            const c = Math.cos(e.ang) * (best.y - e.y) - Math.sin(e.ang) * (best.x - e.x);
+            ai.spin = c > 0 ? 1 : -1;
+            return;
+          }
+          if (d < 480) { ai.mode = 'cut'; ai.until = t + rand(1.2, 2.8); return; }
+        }
+      }
+
+      // Richest reachable patch of plankton, preferring what lies ahead.
+      const cx = ((e.x + HALF) / FCELL) | 0, cy = ((e.y + HALF) / FCELL) | 0, reach = 6;
+      let bc = -1, bs = 0;
+      for (let j = Math.max(0, cy - reach); j <= Math.min(FCOLS - 1, cy + reach); j++) {
+        for (let i = Math.max(0, cx - reach); i <= Math.min(FCOLS - 1, cx + reach); i++) {
+          const v = this.fsum[j * FCOLS + i];
+          if (v <= 0) continue;
+          const dx = (i + 0.5) * FCELL - HALF - e.x, dy = (j + 0.5) * FCELL - HALF - e.y, d = Math.hypot(dx, dy);
+          const fwd = (dx * Math.cos(e.ang) + dy * Math.sin(e.ang)) / (d || 1);
+          const s = v / (d + 170) * (1.35 + fwd) * rand(0.75, 1.25);
+          if (s > bs) { bs = s; bc = j * FCOLS + i; }
+        }
+      }
+      if (bc >= 0 && this.fcells[bc].length) {
+        const cell = this.fcells[bc];
+        let f = cell[0], fs = -1;
+        for (const g of cell) {
+          const s = g.v / (Math.hypot(g.x - e.x, g.y - e.y) + 60);
+          if (s > fs) { fs = s; f = g; }
+        }
+        ai.gx = f.x; ai.gy = f.y;
+        const d = Math.hypot(f.x - e.x, f.y - e.y);
+        ai.rush = this.fsum[bc] > 45 && d > 130 && e.mass > 24 && this.fsum[bc] * ai.greed > e.mass * 0.03;
+      } else { ai.gx = 0; ai.gy = 0; }
+    }
+
+    thinkBot(e) {
+      const ai = e.ai, t = this.time;
+      let goal = Math.atan2(ai.gy - e.y, ai.gx - e.x), boost = ai.rush, weight = 1;
+      const tgt = this.byId.get(ai.target);
+      if (ai.mode === 'cut' && tgt) {
+        const d = Math.hypot(tgt.x - e.x, tgt.y - e.y), lead = 70 + tgt.r * 3 + d * 0.55;
+        goal = Math.atan2(tgt.y + Math.sin(tgt.ang) * lead - e.y, tgt.x + Math.cos(tgt.ang) * lead - e.x);
+        // Once level with the target's nose, swing across it.
+        const ahead = (e.x - tgt.x) * Math.cos(tgt.ang) + (e.y - tgt.y) * Math.sin(tgt.ang);
+        const side = (e.y - tgt.y) * Math.cos(tgt.ang) - (e.x - tgt.x) * Math.sin(tgt.ang);
+        if (ahead > tgt.r * 1.5 && Math.abs(side) < 260) goal = tgt.ang - Math.sign(side) * 1.25;
+        boost = d < 420 && e.mass > 30; weight = 1.5;
+        if (d > 650) ai.until = 0;
+      } else if (ai.mode === 'coil' && tgt) {
+        const dx = e.x - tgt.x, dy = e.y - tgt.y, d = Math.hypot(dx, dy);
+        const left = clamp((ai.until - t) / 10, 0, 1);
+        const ring = clamp(e.len / TAU * 0.8, 110, 330) * (0.5 + 0.5 * left) + tgt.r;
+        goal = Math.atan2(dy, dx) + ai.spin * (Math.PI / 2 + clamp((d - ring) / ring, -0.8, 1.1));
+        boost = d < ring * 2 && tgt.boosting; weight = 1.6;
+        if (d > 700) ai.until = 0;
+      } else {
+        goal += Math.sin(t * 1.3 + ai.sway) * 0.22;
+      }
+
+      const near = [];
+      for (const o of this.eels) {
+        if (o === e) continue;
+        const dx = o.x - e.x, dy = o.y - e.y;
+        if (dx * dx + dy * dy < 270400) near.push(o);
+      }
+      // Try a fan of headings and roll each one forward.
+      const dull = t < ai.lapse, v = boost ? BOOST_SPEED : SPEED, w = turnFor(e.r);
+      const reach = (150 + e.r * 7) * (0.65 + 0.5 * ai.skill) * (boost ? 1.5 : 1) * (dull ? 0.35 : 1);
+      const step = 15 + e.r * 0.45, steps = Math.ceil(reach / step), h = step / v;
+      const hard = e.r * 0.55 + 4, margin = e.r * 0.4 + 14 + 22 * ai.skill;
+      let bestA = e.want, bestS = -1e9, bestFree = 0;
+      for (let k = -8; k <= 8; k++) {
+        const a = e.ang + k * Math.PI / 8;
+        let x = e.x, y = e.y, g = e.ang, free = 1, soft = 0;
+        for (let s = 1; s <= steps; s++) {
+          g += clamp(angDiff(g, a), -w * h, w * h);
+          x += Math.cos(g) * step; y += Math.sin(g) * step;
+          if (Math.hypot(x, y) > WORLD_R - e.r - 25) { free = (s - 1) / steps; break; }
+          const gp = this.gap(x, y, e.id);
+          if (gp < hard) { free = (s - 1) / steps; break; }
+          if (gp < hard + margin) soft += (1 - (gp - hard) / margin) * 0.7 / (s + 1);
+          if (!dull) for (const o of near) {
+            const ot = Math.min(h * s, 0.9), ox = o.x + Math.cos(o.ang) * o.speed * ot, oy = o.y + Math.sin(o.ang) * o.speed * ot;
+            const lim = o.r + e.r + 24, dx = ox - x, dy = oy - y;
+            if (dx * dx + dy * dy < lim * lim) soft += (ai.mode === 'cut' && o === tgt ? 0.35 : 1.1) / Math.sqrt(s);
+          }
+        }
+        const score = Math.cos(angDiff(goal, a)) * weight - (free < 1 ? 2 + (1 - free) * 9 : 0) - soft * 1.6 - Math.abs(k) * 0.03;
+        if (score > bestS) { bestS = score; bestA = a; bestFree = free; }
+      }
+      e.want = bestFree === 1 && Math.abs(angDiff(bestA, goal)) < Math.PI / 16 ? goal : bestA;
+      if (bestFree < 1) boost = false;
+      else if (!boost && !dull && ai.skill > 0.5) {
+        // Sprint clear when someone is trying to cut us off.
+        for (const o of near) {
+          if (!o.boosting) continue;
+          const dx = e.x - o.x, dy = e.y - o.y, d = Math.hypot(dx, dy);
+          if (d < 230 && (dx * Math.cos(o.ang) + dy * Math.sin(o.ang)) / (d || 1) > 0.3) { boost = true; break; }
+        }
+      }
+      e.boostWanted = boost;
+    }
+
+    /* ---------- frame ---------- */
+    step(dt) {
+      this.time += dt;
+      const t = this.time;
+      for (const e of this.eels) {
+        if (!e.ai) continue;
+        e.ai.plan -= dt; e.ai.think -= dt;
+        if (e.ai.plan <= 0) { e.ai.plan = rand(0.25, 0.5); this.planBot(e); }
+        if (e.ai.think <= 0) { e.ai.think = 0.05 + 0.08 * (1 - e.ai.skill); this.thinkBot(e); }
+      }
+      for (const e of this.eels) this.move(e, dt);
+      this.updateFood(dt);
+      this.buildGrid();
+
+      // Resolve against one snapshot so head-on crashes are fair to both.
+      const hits = [];
+      for (const e of this.eels) {
+        if (Math.hypot(e.x, e.y) > WORLD_R - e.r * 0.4) { hits.push([e, null]); continue; }
+        if (e.age < 1.2) continue;
+        const nx = e.x + Math.cos(e.ang) * e.r * 0.35, ny = e.y + Math.sin(e.ang) * e.r * 0.35;
+        if (this.gap(nx, ny, e.id) < e.r * 0.5) hits.push([e, this.byId.get(this.hitId) || null]);
+      }
+      if (hits.length) {
+        for (const [e, by] of hits) this.kill(e, by);
+        this.eels = this.eels.filter(e => !e.dead);
+      }
+      for (let i = this.respawns.length - 1; i >= 0; i--) if (t > this.respawns[i]) {
+        this.respawns.splice(i, 1);
+        this.spawnBot(Math.random() < 0.15 ? rand(150, 600) : rand(16, 70), false);
+      }
+      for (let i = 0; i < 5 && this.food.length < this.foodTarget; i++) this.spawnFood();
+    }
+
+    move(e, dt) {
+      e.age += dt;
+      e.boosting = e.boostWanted && e.mass > MIN_BOOST_MASS;
+      e.speed += ((e.boosting ? BOOST_SPEED : SPEED) - e.speed) * (1 - Math.exp(-9 * dt));
+      e.glow += ((e.boosting ? 1 : 0) - e.glow) * (1 - Math.exp(-8 * dt));
+      e.gulp *= Math.exp(-6 * dt);
+      const d = angDiff(e.ang, e.want), lim = turnFor(e.r) * dt;
+      e.ang += clamp(d * (1 - Math.exp(-16 * dt)), -lim, lim);
+      e.x += Math.cos(e.ang) * e.speed * dt; e.y += Math.sin(e.ang) * e.speed * dt;
+      if (e.boosting) {
+        const burn = Math.min((5 + e.mass * 0.006) * dt, e.mass - MIN_BOOST_MASS + 0.01);
+        e.mass -= burn; e.dropAcc += burn * 0.8;
+        if (e.dropAcc > 0.9 + e.mass * 0.0008) {
+          const o = e.at(e.len, {});
+          if (Math.hypot(o.x, o.y) < WORLD_R - 20) this.addFood(o.x + rand(-6, 6), o.y + rand(-6, 6), e.dropAcc, -1 - e.skin, false);
+          e.dropAcc = 0;
+        }
+      }
+      e.shown += (e.mass - e.shown) * (1 - Math.exp(-3 * dt));
+      e.resize(); e.record();
+    }
+
+    updateFood(dt) {
+      for (const e of this.eels) {
+        const mx = e.x + Math.cos(e.ang) * e.r * 0.6, my = e.y + Math.sin(e.ang) * e.r * 0.6, reach = e.r * 1.25 + 26;
+        const x0 = clamp(((mx - reach + HALF) / FCELL) | 0, 0, FCOLS - 1), x1 = clamp(((mx + reach + HALF) / FCELL) | 0, 0, FCOLS - 1);
+        const y0 = clamp(((my - reach + HALF) / FCELL) | 0, 0, FCOLS - 1), y1 = clamp(((my + reach + HALF) / FCELL) | 0, 0, FCOLS - 1);
+        for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) {
+          const cell = this.fcells[j * FCOLS + i];
+          for (let k = cell.length - 1; k >= 0; k--) {
+            const f = cell[k], dx = f.x - mx, dy = f.y - my;
+            if (dx * dx + dy * dy < reach * reach) { this.removeFood(f); f.by = e; f.t = 0; this.eating.push(f); }
+          }
+        }
+        for (let k = this.darters.length - 1; k >= 0; k--) {
+          const q = this.darters[k];
+          if (Math.hypot(q.x - mx, q.y - my) < e.r + 14) {
+            this.darters.splice(k, 1); this.spawnDarter();
+            e.mass += 30; e.gulp = 1; this.events.push({ type: 'eat', eel: e, v: 30, x: q.x, y: q.y });
+          }
+        }
+      }
+      for (let k = this.eating.length - 1; k >= 0; k--) {
+        const f = this.eating[k], e = f.by;
+        f.t += dt / 0.16;
+        if (f.t >= 1) {
+          if (!e.dead) { e.mass += f.v; e.gulp = Math.min(1, e.gulp + 0.35); if (e.isPlayer) this.events.push({ type: 'eat', eel: e, v: f.v, x: f.x, y: f.y }); }
+          this.eating[k] = this.eating[this.eating.length - 1]; this.eating.pop();
+        }
+      }
+      for (const q of this.darters) {
+        let sp = 70, turn = Math.sin(this.time * 2 + q.seed) * 1.4;
+        for (const e of this.eels) {
+          const dx = q.x - e.x, dy = q.y - e.y;
+          if (dx * dx + dy * dy < 48400) { sp = 275; turn = clamp(angDiff(q.ang, Math.atan2(dy, dx)) * 6, -5, 5); break; }
+        }
+        if (Math.hypot(q.x, q.y) > WORLD_R - 220) turn = clamp(angDiff(q.ang, Math.atan2(-q.y, -q.x)) * 8, -8, 8);
+        q.ang += turn * dt; q.x += Math.cos(q.ang) * sp * dt; q.y += Math.sin(q.ang) * sp * dt;
+      }
+    }
+  }
+
+  root.Sim = { World, Eel, WORLD_R, SPEED, BOOST_SPEED, MIN_BOOST_MASS, TAU, clamp, angDiff, taper, radiusFor };
+  if (typeof module !== 'undefined') module.exports = root.Sim;
+})(typeof window !== 'undefined' ? window : globalThis);

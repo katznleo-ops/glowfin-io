@@ -145,7 +145,7 @@
       for (let i = 0; !any && i < e.px.length; i += 8) any = inside(e.px[i], e.py[i]);
       if (!any) return;
     }
-    const sk = A.skins[e.skin], r = e.r, step = Math.max(5, r * 0.36), gone = e.dead ? time - e.diedAt : -1, n = Math.min(N - 1, Math.floor(e.len / step));
+    const sk = A.skins[e.skin], r = e.r, step = Math.max(5, r * 0.36, e.len / 4000), gone = e.dead ? time - e.diedAt : -1, n = Math.min(N - 1, Math.floor(e.len / step));
     for (let i = 0; i <= n; i++) {
       const d = i * step; e.at(d, P); X[i] = P.x; Y[i] = P.y;
       let fat = 1;

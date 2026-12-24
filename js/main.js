@@ -110,7 +110,7 @@
     const t = world.time; model.skin = skin; model.px = []; model.py = [];
     const wave = x => Math.sin(x * 0.022 - t * 3) * 14;
     for (let x = 81; x >= -250; x -= 9) { model.px.push(x); model.py.push(wave(x)); }
-    model.x = 90; model.y = wave(90); model.ang = model.want = Math.atan2(wave(96) - wave(90), 6);
+    model.x = 90; model.y = wave(90); model.measure(); model.ang = model.want = Math.atan2(wave(96) - wave(90), 6);
     pg.setTransform(1, 0, 0, 1, 0, 0); pg.clearRect(0, 0, 560, 180); pg.setTransform(2, 0, 0, 2, 280, 90);
     Draw.eel(pg, model, t, null, 1);
   }

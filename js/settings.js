@@ -19,8 +19,8 @@ const SETTINGS = {
     turnSpeed: 6,           // how sharply eels turn (higher = tighter)
     bigTurnPenalty: 0.045,  // how much worse big eels turn (0 = no difference)
     bodyDrag: 0.35,         // how much circles shrink: 0 = never, 1 = very quickly
-    minTailSpeed: 0.6,      // slowest the tail may go in a tight circle, as a share of head speed (0 to 0.9)
-    tightestCircle: 1.3,    // circles stop shrinking at this many body widths
+    minTailSpeed: 0.6,      // slowest the tail may ever go, as a share of head speed (0 to 0.9)
+    tightestCircle: 2,      // circles stop shrinking at this many body widths
     steerResponse: 16       // how quickly steering reacts (lower = heavier, lazier)
   },
 

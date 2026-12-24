@@ -50,6 +50,26 @@ function tailKeepsMoving() {
     assert(slowest > 0.4, `tail of size ${mass}${boost ? ' boosting' : ''} slowed to ${slowest.toFixed(2)}`);
   }
 }
+// Huge eels must stay smooth, however wildly they steer.
+function bigEelsStaySmooth() {
+  for (const mass of [3000, 20000]) {
+    const w = new World({ bots: 0, food: 0 }), p = w.spawnPlayer('p', 0); let sharp = 0, joints = 0;
+    p.mass = p.shown = mass; p.resize(); p.x = p.y = 0; p.layPath(true);
+    for (let i = 0; i < 1200; i++) {
+      p.mass = mass; p.boostWanted = i % 300 < 90; if (i % 40 === 0) p.want = p.ang + (Math.random() - 0.5) * 6;
+      if (Math.hypot(p.x, p.y) > 3000) p.want = Math.atan2(-p.y, -p.x);
+      w.step(1 / 60); for (const f of w.food.slice()) w.removeFood(f);
+      if (i % 20) continue;
+      const a = {}, b = {}, c = {};
+      for (let d = 0; d + 40 < p.len; d += 20) {
+        p.at(d, a); p.at(d + 20, b); p.at(d + 40, c); joints++;
+        const ux = b.x - a.x, uy = b.y - a.y, vx = c.x - b.x, vy = c.y - b.y;
+        if (ux * vx + uy * vy < 0.5 * Math.hypot(ux, uy) * Math.hypot(vx, vy)) sharp++;    // turns more than 60 degrees
+      }
+    }
+    assert(sharp / joints < 0.005, `size ${mass}: ${(100 * sharp / joints).toFixed(1)}% sharp corners`);
+  }
+}
 // Meeting nose to nose: the player survives, whoever is bigger.
 function headOn() {
   for (const [mass, off] of [[20, 0], [900, 0], [900, 9], [5000, -9]]) {
@@ -91,7 +111,7 @@ function ecosystem() {
   for (const e of w.eels) assert(Number.isFinite(e.x + e.y + e.mass));
 }
 
-const parts = { rules: () => { rules(); headOn(); glide(); tailKeepsMoving(); }, ecosystem };
+const parts = { rules: () => { rules(); headOn(); glide(); tailKeepsMoving(); bigEelsStaySmooth(); }, ecosystem };
 if (parts[process.argv[2]]) parts[process.argv[2]]();
 else {
   // Independent parts, run side by side.

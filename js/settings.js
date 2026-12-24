@@ -8,7 +8,7 @@
    ============================================================ */
 const SETTINGS = {
 
-  gameSpeed: 1,             // speed of everything at once: 0.5 = slow motion, 1.5 = frantic
+  gameSpeed: 0.87,             // speed of everything at once: 0.5 = slow motion, 1.5 = frantic
 
   /* ---------- how eels move ---------- */
   movement: {
@@ -18,7 +18,8 @@ const SETTINGS = {
     slowDown: 4,            // THE GLIDE after a boost (higher = stops sooner, lower = longer glide)
     turnSpeed: 6,           // how sharply eels turn (higher = tighter)
     bigTurnPenalty: 0.045,  // how much worse big eels turn (0 = no difference)
-    bodyDrag: 0.6,          // how much circles shrink: 0 = never, 1 = very quickly
+    bodyDrag: 0.35,         // how much circles shrink: 0 = never, 1 = very quickly
+    minTailSpeed: 0.6,      // slowest the tail may go in a tight circle, as a share of head speed (0 to 0.9)
     tightestCircle: 1.3,    // circles stop shrinking at this many body widths
     steerResponse: 16       // how quickly steering reacts (lower = heavier, lazier)
   },
@@ -26,8 +27,8 @@ const SETTINGS = {
   /* ---------- boosting ---------- */
   boost: {
     minSize: 12,            // you cannot boost at or below this size
-    burn: 6.5,              // size lost per second
-    burnBySize: 0.007,      // extra loss for big eels (0.007 = 0.7% of size per second)
+    burn: 3.5,              // SIZE LOST per second of boosting
+    burnBySize: 0.0035,     // extra loss for big eels (0.0035 = 0.35% of size per second)
     dropShare: 0.8,         // how much of that is left behind as food (0 to 1)
     dropEvery: 0.9,         // size of each piece left behind (higher = fewer, bigger)
     glowUp: 8,              // how fast the light comes on
@@ -76,7 +77,7 @@ const SETTINGS = {
     reach: 32,              // how far from your mouth food gets pulled in
     eatTime: 0.19,          // seconds an orb takes to glide into your mouth
     remainsShare: 0.72,     // how much of a dead eel's size becomes food (0 to 1)
-    remainsSpacing: 11,     // gap between pieces (lower = more, smaller pieces)
+    remainsSpacing: 16,     // gap between pieces (lower = more, smaller pieces)
     remainsMax: 380,        // most pieces from one eel
     lanternfishValue: 30,   // what catching a lanternfish is worth
     lanternfishSpeed: 370,  // how fast it flees
@@ -151,13 +152,13 @@ const SETTINGS = {
     // Each orb's size on screen = smallest + growth * square root of its value,
     // and the growth part stops at `most`. Eating is not affected.
     groundFood: { smallest: 8, growth: 18, most: 62, scale: 1 },   // SIZE OF GROUND FOOD
-    deathFood:  { smallest: 9, growth: 8,  most: 26, scale: 1 },   // SIZE OF FOOD FROM DEAD EELS
+    deathFood:  { smallest: 24, growth: 11, most: 44, scale: 1 },   // SIZE OF FOOD FROM DEAD EELS
     boostFood:  { smallest: 8, growth: 18, most: 62, scale: 1 },   // SIZE OF FOOD LEFT BY BOOSTING
     // Quick way: change only scale. 0.5 = half the size, 2 = double.
-    orbBrightness: 0.66,    // ground food, 0 to 0.85
+    orbBrightness: 0.55,    // ground food, 0 to 0.85
     remainsBrightness: 0.86,    // food from dead eels, 0 to 0.86
     orbTwinkle: 2.4,        // how fast ground food flickers
-    remainsTwinkle: 7,      // how fast death food flickers
+    remainsTwinkle: 6,      // how fast death food flickers
     orbSpin: 0.4,           // how fast food turns
     orbDrift: 5,            // how far food floats back and forth
     lanternfishSize: 1,

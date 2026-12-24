@@ -102,14 +102,20 @@
       const px = this.px, py = this.py, need = Math.ceil(this.len / SP) + 1;
       while (px.length > need) { px.pop(); py.pop(); }
       let ax = this.x, ay = this.y, hx = Math.cos(this.ang), hy = Math.sin(this.ang);
-      const tight = this.r * CFG.movement.tightestCircle, ease = this.r * 1.5;
+      // No loop of the body may get smaller than this. A tail on a loop half as
+      // wide as the head's swims half as fast, so this also keeps the tail moving.
+      const headLoop = this.speed / turnFor(this.r);
+      const tight = Math.max(this.r * CFG.movement.tightestCircle, headLoop * CFG.movement.minTailSpeed), ease = this.r * 1.5;
       for (let i = 0; i < px.length; i++) {
-        const x = px[i], y = py[i], moved = Math.hypot(ax - ox, ay - oy);
+        const x = px[i], y = py[i], moved = Math.min(SP, Math.hypot(ax - ox, ay - oy));
         let sx = ox - x, sy = oy - y; const sl = Math.hypot(sx, sy) || 1; sx /= sl; sy /= sl;
-        // Ease off where the bend is already as tight as the body allows.
-        const bend = Math.abs(hx * sy - hy * sx), radius = bend > 1e-4 ? SP / bend : 1e9;
+        // How sharply the body bends here, and the size of the circle that makes.
+        const bend = clamp(sx * hy - sy * hx, -0.5, 0.5), radius = Math.abs(bend) > 1e-4 ? SP / Math.abs(bend) : 1e9;
         const keep = moved * (1 - CFG.movement.bodyDrag * clamp((radius - tight) / ease, 0, 1));
-        const dx = x + sx * keep - ax, dy = y + sy * keep - ay, d = Math.hypot(dx, dy) || 1;
+        // Follow the curve rather than cutting straight across it, and push
+        // back out if the loop is already too small.
+        const out = bend / SP * keep * (SP - keep) / 2 + bend * moved * clamp(tight / radius - 1, 0, 1) * 0.5;
+        const dx = x + sx * keep + sy * out - ax, dy = y + sy * keep - sx * out - ay, d = Math.hypot(dx, dy) || 1;
         ox = x; oy = y; hx = sx; hy = sy;
         ax = px[i] = ax + dx / d * SP; ay = py[i] = ay + dy / d * SP;
       }

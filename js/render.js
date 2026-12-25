@@ -27,14 +27,17 @@
 
   const CFG = SETTINGS, SKINS = CFG.look.skins, HUES = CFG.look.foodColours;
 
+  const PEARLS = CFG.look.deathFoodStyle === 'pearl';
+
   // Make a spare, invisible canvas to prepare a picture on.
   function sheet(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 
   // Soft bloom plus a small organism shape in one of four forms.
+  // loot is true for food from dead eels, which looks different (see deathFoodStyle).
   function planktonSprite(col, form, loot) {
     const S = 96, c = sheet(S, S), g = c.getContext('2d'), m = S / 2, body = loot ? mix(col, '#ffffff', 0.45) : col;
     g.translate(m, m);
-    if (loot) {      // remains: a big solid pearl with a white rim, unlike any ground orb
+    if (loot && PEARLS) {      // remains: a big solid pearl with a white rim, unlike any ground orb
       const b = g.createRadialGradient(0, 0, 14, 0, 0, m);
       b.addColorStop(0, col + 'e0'); b.addColorStop(0.35, col + '58'); b.addColorStop(1, col + '00');
       g.fillStyle = b; g.fillRect(-m, -m, S, S);
@@ -45,7 +48,7 @@
       return c;
     }
     const b = g.createRadialGradient(0, 0, 2, 0, 0, m);
-    b.addColorStop(0, col + '90'); b.addColorStop(0.35, col + '34'); b.addColorStop(1, col + '00');
+    b.addColorStop(0, col + (loot ? 'ff' : '90')); b.addColorStop(0.35, col + (loot ? '70' : '34')); b.addColorStop(1, col + '00');
     g.fillStyle = b; g.fillRect(-m, -m, S, S);
     g.fillStyle = body; g.strokeStyle = body; g.lineCap = 'round'; g.lineWidth = 4;
     if (form === 0) { g.beginPath(); g.arc(0, 0, 11, 0, TAU); g.stroke(); g.beginPath(); g.arc(0, 0, 5, 0, TAU); g.fill(); }
@@ -301,9 +304,9 @@
       if (f.loot || f.x < view.x0 - 60 || f.x > view.x1 + 60 || f.y < view.y0 - 60 || f.y > view.y1 + 60) continue;
       drawFood(f, f.x + Math.sin(t * 0.9 + f.seed) * CFG.look.orbDrift, f.y + Math.cos(t * 0.7 + f.seed * 2) * CFG.look.orbDrift, 0.78);
     }
-    // Remains go on top and are painted normally, so a pile stays countable
-    // instead of melting into one white blob.
-    g.globalCompositeOperation = 'source-over';
+    // Remains go on top. Pearls are painted normally so a pile stays countable;
+    // plankton adds its light together ('lighter'), so a pile shines.
+    g.globalCompositeOperation = PEARLS ? 'source-over' : 'lighter';
     for (const f of world.food) {
       if (!f.loot || f.x < view.x0 - 90 || f.x > view.x1 + 90 || f.y < view.y0 - 90 || f.y > view.y1 + 90) continue;
       drawFood(f, f.x + Math.sin(t * 0.9 + f.seed) * CFG.look.orbDrift, f.y + Math.cos(t * 0.7 + f.seed * 2) * CFG.look.orbDrift, 0.78);

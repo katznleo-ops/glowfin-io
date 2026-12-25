@@ -14,6 +14,7 @@ Good ones to try first:
 |---|---|
 | Size of ground food | `look.groundFood.scale` |
 | Size of food from dead eels | `look.deathFood.scale` |
+| Look of food from dead eels | `look.deathFoodStyle` (`'plankton'` or `'pearl'`) |
 | Size of food left by boosting | `look.boostFood.scale` |
 | How much ground food is worth | `food.smallValue`, `mediumValue`, `bigValue` |
 | Glide after a boost | `movement.slowDown` (higher stops sooner) |

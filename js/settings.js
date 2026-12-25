@@ -155,6 +155,10 @@ const SETTINGS = {
     deathFood:  { smallest: 24, growth: 11, most: 44, scale: 1 },   // SIZE OF FOOD FROM DEAD EELS
     boostFood:  { smallest: 8, growth: 18, most: 62, scale: 1 },   // SIZE OF FOOD LEFT BY BOOSTING
     // Quick way: change only scale. 0.5 = half the size, 2 = double.
+    // WHAT FOOD FROM DEAD EELS LOOKS LIKE. Pick one, keeping the quotes:
+    //   'plankton'  the same shapes as ground food, but really bright
+    //   'pearl'     big round pearls with a white rim
+    deathFoodStyle: 'plankton',
     orbBrightness: 0.55,    // ground food, 0 to 0.85
     remainsBrightness: 0.86,    // food from dead eels, 0 to 0.86
     orbTwinkle: 2.4,        // how fast ground food flickers

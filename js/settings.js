@@ -42,12 +42,12 @@ const SETTINGS = {
     bots: 52,               // number of computer eels (more = slower game)
     food: 2500,             // number of ordinary orbs
     lanternfish: 9,         // number of little fish that swim away
-    // The mix of bots when the page opens. shares: 6% giants, 14% large,
-    // 30% medium, the rest small. Then the size range for each group.
-    giantShare: 0.06, giantSize: [2500, 6000],
-    largeShare: 0.14, largeSize: [800, 2200],
-    mediumShare: 0.3, mediumSize: [150, 700],
-    smallSize: [16, 130]
+    // The mix of bots when the page opens. shares: 2% giants, 5% large,
+    // 18% medium, the rest small. Then the size range for each group.
+    giantShare: 0.02, giantSize: [2000, 4000],
+    largeShare: 0.05, largeSize: [700, 1500],
+    mediumShare: 0.18, mediumSize: [120, 500],
+    smallSize: [16, 100]
   },
 
   /* ---------- size and growth ---------- */
@@ -112,6 +112,16 @@ const SETTINGS = {
     caution: 22,            // how much space they keep from others
     reactionTime: 0.035,    // seconds between steering decisions (higher = slower reactions)
     mistakes: 0.03,         // how often clumsy bots stop paying attention
+    // Every bot, even a sharp one, sometimes fails to see YOU coming: it does
+    // not notice you cutting in front of it or circling it.
+    distractedEvery: [3, 9],     // seconds between those moments (lower = easier to trick)
+    distractedTime: [1.5, 3],    // how long each one lasts (higher = easier to trick)
+    unseenLength: 350,           // how much of you, from the nose back, it misses (higher = easier)
+    turnEffort: 0.7,        // how much of their turning ability they use when calm (0 to 1)
+    smoothness: 7,          // how gently they start and stop turning (lower = gentler)
+    boostHold: 0.5,         // shortest time between switching boost on and off
+    sizeLimit: 200,         // bots gain less from food as they near and pass this size (lower = smaller bots)
+    bigBotChance: 0.1,      // share of bots that ignore that limit and can become giants
     circleChance: 0.8,      // chance that a big bot circles instead of cutting in front
     circleMinLength: 800,   // how long a bot must be to try circling
     circleTime: [8, 14],    // seconds it keeps circling
@@ -120,9 +130,9 @@ const SETTINGS = {
     stamina: 2.2,           // longest food sprint in seconds
     staminaRecovery: 0.45,  // how fast they get their breath back
     respawnDelay: [1, 5],   // seconds until a dead bot is replaced
-    respawnSize: [16, 70],
-    bigRespawnChance: 0.15, // chance that a new bot starts bigger
-    bigRespawnSize: [150, 600],
+    respawnSize: [16, 40],
+    bigRespawnChance: 0.05, // chance that a new bot starts bigger
+    bigRespawnSize: [120, 400],
     names: ['mossy', 'Captain Brine', 'zed', 'noodle', 'Kelpie', 'juno', 'tidepool', 'BigTuna', 'ok then',
       'murk', 'Salty Dan', 'pebble', 'NightSwim', 'lol hi', 'fathom', 'wobble', 'Inky', 'driftwood', 'no brakes',
       'Marlow', 'squish', 'deepcut', 'anchovy', 'Bubbles', 'ghostnet', 'pls no', 'Undertow', 'coral', 'jelly legs',

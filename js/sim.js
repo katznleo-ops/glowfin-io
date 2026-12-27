@@ -73,7 +73,7 @@
       this.id = id; this.x = x; this.y = y; this.ang = ang; this.want = ang;
       this.mass = mass; this.shown = mass;
       this.skin = skin; this.name = name;
-      this.boostWanted = false; this.boosting = false; this.glow = 0; this.speed = SPEED;
+      this.boostWanted = false; this.boosting = false; this.glow = 0; this.speed = SPEED; this.turning = 0;
       this.dead = false; this.kills = 0; this.age = 0; this.dropAcc = 0; this.gulp = 0; this.gulpTo = 0;
       this.bulges = []; this.diedAt = 0;
       this.isPlayer = false; this.ai = null;
@@ -181,7 +181,7 @@
       this.head = new Int32Array(BCOLS * BCOLS);
       this.cap = 1 << 16;
       this.nxt = new Int32Array(this.cap); this.bx = new Float32Array(this.cap); this.by = new Float32Array(this.cap);
-      this.br = new Float32Array(this.cap); this.bid = new Int32Array(this.cap); this.bn = 0;
+      this.br = new Float32Array(this.cap); this.bd = new Float32Array(this.cap); this.bid = new Int32Array(this.cap); this.bn = 0;
       this.events = []; this.respawns = []; this.focus = { x: 0, y: 0 };
       this.stats = { deaths: 0, wall: 0 };
       for (let i = 0; i < this.foodTarget; i++) this.spawnFood();
@@ -263,7 +263,8 @@
         skill: rand(...CFG.bots.skill), aggro: Math.pow(Math.random(), 1.4), greed: rand(0.5, 1.4),
         think: Math.random() * 0.1, plan: Math.random() * 0.4, lapse: 0,
         mode: 'graze', gx: 0, gy: 0, target: 0, until: 0, rest: rand(2, 8), spin: Math.random() < 0.5 ? 1 : -1,
-        sway: Math.random() * 10, rush: false, wind: rand(0.5, 2), tired: false, shut: 0
+        sway: Math.random() * 10, rush: false, wind: rand(0.5, 2), tired: false, shut: 0,
+        distracted: 0, nextLapse: rand(...CFG.bots.distractedEvery), alarm: false, switched: 0, noLimit: mass > 600 || Math.random() < CFG.bots.bigBotChance
       };
       return this.add(e);
     }
@@ -312,20 +313,21 @@
           next = d + every;
           if (d > e.len || n >= this.cap) break;
           const c = clamp(((y + HALF) / BCELL) | 0, 0, BCOLS - 1) * BCOLS + clamp(((x + HALF) / BCELL) | 0, 0, BCOLS - 1);
-          this.bx[n] = x; this.by[n] = y; this.br[n] = e.r * taper(d, e.len); this.bid[n] = e.id;
+          this.bx[n] = x; this.by[n] = y; this.br[n] = e.r * taper(d, e.len); this.bd[n] = d; this.bid[n] = e.id;
           this.nxt[n] = this.head[c]; this.head[c] = n++;
         }
       }
       this.bn = n;
     }
     // Gap to the closest foreign body near (x, y); hitId is set to its owner.
-    gap(x, y, self) {
+    // unseen: an eel whose newest stretch of body should be overlooked (see thinkBot).
+    gap(x, y, self, unseen) {
       let best = BCELL; this.hitId = 0;
       const cx = ((x + HALF) / BCELL) | 0, cy = ((y + HALF) / BCELL) | 0;
       const x0 = Math.max(0, cx - 1), x1 = Math.min(BCOLS - 1, cx + 1), y0 = Math.max(0, cy - 1), y1 = Math.min(BCOLS - 1, cy + 1);
       for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) {
         for (let p = this.head[j * BCOLS + i]; p >= 0; p = this.nxt[p]) {
-          if (this.bid[p] === self) continue;
+          if (this.bid[p] === self || (this.bid[p] === unseen && this.bd[p] < CFG.bots.unseenLength)) continue;
           const dx = this.bx[p] - x, dy = this.by[p] - y, lim = best + this.br[p], d2 = dx * dx + dy * dy;
           if (lim > 0 && d2 < lim * lim) { best = Math.sqrt(d2) - this.br[p]; this.hitId = this.bid[p]; }
         }
@@ -344,6 +346,10 @@
     // 'graze' (eat), 'cut' (swerve in front of someone), 'coil' (circle them).
     planBot(e) {
       const ai = e.ai, t = this.time;
+      if (t > ai.nextLapse) {
+        ai.distracted = t + rand(...CFG.bots.distractedTime);
+        ai.nextLapse = ai.distracted + rand(...CFG.bots.distractedEvery);
+      }
       if (Math.random() < CFG.bots.mistakes * (1 - ai.skill)) ai.lapse = t + rand(0.15, 0.45);
       if ((ai.mode === 'cut' || ai.mode === 'coil') && t < ai.until && this.byId.has(ai.target)) return;
       if (ai.mode === 'cut' || ai.mode === 'coil') ai.rest = t + rand(...CFG.bots.restBetweenHunts) * (1.3 - ai.aggro);
@@ -439,22 +445,25 @@
         if (dx * dx + dy * dy < 270400) near.push(o);
       }
       // Try a fan of headings and roll each one forward.
-      const dull = t < ai.lapse, v = boost ? BOOST_SPEED : Math.max(SPEED, e.speed * 0.8), w = turnFor(e.r);
+      const dull = t < ai.lapse, fooled = t < ai.distracted, unseen = fooled && this.player ? this.player.id : 0, v = boost ? BOOST_SPEED : Math.max(SPEED, e.speed * 0.8), w = turnFor(e.r);
       const reach = (CFG.bots.dodgeRange + e.r * 8) * (0.65 + 0.5 * ai.skill) * (boost ? 1.5 : 1 + (v / SPEED - 1) * 0.3) * (dull ? 0.35 : 1);
       const step = 15 + e.r * 0.45, steps = Math.ceil(reach / step), h = step / v;
+      const lag = 1 - Math.exp(-CFG.bots.smoothness * 2 * h);
       const hard = e.r * 0.55 + 4, margin = e.r * 0.4 + 14 + CFG.bots.caution * ai.skill;
-      let bestA = e.want, bestS = -1e9, bestFree = 0;
+      let bestA = e.want, bestS = -1e9, bestFree = 0, blocked = false;
       for (let k = -8; k <= 8; k++) {
         const a = e.ang + k * Math.PI / 8;
-        let x = e.x, y = e.y, g = e.ang, free = 1, soft = 0;
+        let x = e.x, y = e.y, g = e.ang, turning = e.turning, free = 1, soft = 0;
         for (let s = 1; s <= steps; s++) {
-          g += clamp(angDiff(g, a), -w * h, w * h);
+          turning += (clamp(angDiff(g, a) * 5, -w, w) - turning) * lag;     // same easing as in move()
+          g += turning * h;
           x += Math.cos(g) * step; y += Math.sin(g) * step;
-          if (Math.hypot(x, y) > WORLD_R - e.r - 25) { free = (s - 1) / steps; break; }
-          const gp = this.gap(x, y, e.id);
+          if (Math.hypot(x, y) > WORLD_R - e.r - 50) { free = (s - 1) / steps; break; }
+          const gp = this.gap(x, y, e.id, unseen);
           if (gp < hard) { free = (s - 1) / steps; break; }
           if (gp < hard + margin) soft += (1 - (gp - hard) / margin) * 0.7 / (s + 1);
           if (!dull) for (const o of near) {
+            if (fooled && o.isPlayer) continue;       // did not see you coming
             // Everything between a rival's nose now and then will be body.
             const ca = Math.cos(o.ang), sa = Math.sin(o.ang), run = o.speed * Math.min(h * s, 0.8);
             const along = clamp((x - o.x) * ca + (y - o.y) * sa, 0, run);
@@ -462,22 +471,26 @@
             if (d2 < lim * lim) soft += (ai.mode !== 'graze' && o === tgt ? 0.3 : 1.5) * (1.3 - Math.sqrt(d2) / lim) / Math.sqrt(s);
           }
         }
-        const score = Math.cos(angDiff(goal, a)) * weight - (free < 1 ? 2 + (1 - free) * 9 : 0) - soft * 1.6 - Math.abs(k) * 0.03;
+        const score = Math.cos(angDiff(goal, a)) * weight - (free < 1 ? 2 + (1 - free) * 9 : 0) - soft * 1.6 - Math.abs(k) * 0.03
+          + 0.25 * Math.cos(angDiff(e.want, a));     // stick with the current plan unless another is clearly better
         if (score > bestS) { bestS = score; bestA = a; bestFree = free; }
+        if (k === 0 && (free < 1 || soft > 0.3)) blocked = true;
       }
       e.want = bestFree === 1 && Math.abs(angDiff(bestA, goal)) < Math.PI / 16 ? goal : bestA;
       if (bestFree < 1) boost = false;
       else if (!boost && !dull && ai.skill > 0.5) {
         // Sprint clear when someone is trying to cut us off.
         for (const o of near) {
-          if (!o.boosting) continue;
+          if (!o.boosting || (fooled && o.isPlayer)) continue;
           const dx = e.x - o.x, dy = e.y - o.y, d = Math.hypot(dx, dy);
           if (d < 230 && (dx * Math.cos(o.ang) + dy * Math.sin(o.ang)) / (d || 1) > 0.3) { boost = true; break; }
         }
       }
       // Food sprints come in bursts: run out of breath, cruise, go again.
       if (ai.mode === 'graze' && ai.tired) boost = false;
-      e.boostWanted = boost;
+      // Turn hard only when something is straight ahead (see move()).
+      ai.alarm = blocked || bestFree < 1 || ai.mode !== 'graze';
+      if (boost !== e.boostWanted && (t - ai.switched > CFG.bots.boostHold || bestFree < 0.6)) { e.boostWanted = boost; ai.switched = t; }
     }
 
     /* ---------- frame ---------- */
@@ -546,7 +559,13 @@
       e.gulpTo *= Math.exp(-5 * dt); e.gulp += (e.gulpTo - e.gulp) * (1 - Math.exp(-12 * dt));
       for (let i = e.bulges.length - 1; i >= 0; i--) if ((e.bulges[i] += (260 + e.r * 9) * dt) > Math.min(e.len, 900)) e.bulges.splice(i, 1);
       const d = angDiff(e.ang, e.want), lim = turnFor(e.r) * dt;
-      e.ang += clamp(d * (1 - Math.exp(-CFG.movement.steerResponse * dt)), -lim, lim);
+      if (e.ai) {
+        // Bots ease into and out of turns, like a hand moving a mouse.
+        const most = turnFor(e.r) * (e.ai.alarm ? 1 : CFG.bots.turnEffort);
+        const quick = CFG.bots.smoothness * (e.ai.alarm ? 2 : 1);
+        e.turning += (clamp(d * 5, -most, most) - e.turning) * (1 - Math.exp(-quick * dt));
+        e.ang += e.turning * dt;
+      } else e.ang += clamp(d * (1 - Math.exp(-CFG.movement.steerResponse * dt)), -lim, lim);
       e.x += Math.cos(e.ang) * e.speed * dt; e.y += Math.sin(e.ang) * e.speed * dt;
       if (e.boosting) {
         const burn = Math.min((CFG.boost.burn + e.mass * CFG.boost.burnBySize) * dt, e.mass - MIN_BOOST_MASS + 0.01);
@@ -598,7 +617,7 @@
         const f = this.eating[k], e = f.by;
         f.t += dt / CFG.food.eatTime;
         if (f.t >= 1) {
-          if (!e.dead) { e.mass += f.v; this.swallow(e, 0.3); if (e.isPlayer) this.events.push({ type: 'eat', eel: e, v: f.v, x: f.x, y: f.y }); }
+          if (!e.dead) { e.mass += e.ai && !e.ai.noLimit ? f.v / (1 + (e.mass / CFG.bots.sizeLimit) ** 2) : f.v; this.swallow(e, 0.3); if (e.isPlayer) this.events.push({ type: 'eat', eel: e, v: f.v, x: f.x, y: f.y }); }
           this.eating[k] = this.eating[this.eating.length - 1]; this.eating.pop();
         }
       }

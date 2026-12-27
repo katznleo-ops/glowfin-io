@@ -70,6 +70,27 @@ function bigEelsStaySmooth() {
     assert(sharp / joints < 0.005, `size ${mass}: ${(100 * sharp / joints).toFixed(1)}% sharp corners`);
   }
 }
+// Even the sharpest bot falls for a cut-off while distracted.
+function botsCanBeTricked() {
+  let fooled = 0; const tries = 40;
+  for (let k = 0; k < tries; k++) {
+    const w = new World({ bots: 0, food: 0 }), p = w.spawnPlayer('p', 0), side = k % 2 ? 1 : -1; let across = false, cut = false;
+    for (let j = 0; j < 30; j++) w.addFood(500 + j * 40, (Math.random() - 0.5) * 60, 3, 1, false);
+    const b = w.spawnBot(150, true); b.x = b.y = 0; b.ang = b.want = 0; b.age = 5; b.layPath(false);
+    b.ai.skill = 1; b.ai.rest = b.ai.distracted = 1e9;
+    p.mass = p.shown = 400; p.resize(); p.x = 40; p.y = side * 75; p.ang = p.want = 0; p.age = 5; p.layPath(false); p.boostWanted = true;
+    for (let i = 0; i < 240 && !p.dead && !b.dead; i++) {
+      const c = Math.cos(b.ang), s = Math.sin(b.ang), sd = (p.y - b.y) * c - (p.x - b.x) * s;
+      if ((p.x - b.x) * c + (p.y - b.y) * s > 105) cut = true;
+      if (!cut) p.want = b.ang; else if (!across) p.want = b.ang - side;
+      if (cut && !across && sd * side < 15) { across = true; p.want = p.ang; }
+      w.step(1 / 60);
+    }
+    if (b.dead) fooled++;
+  }
+  console.log(`distracted bots killed by a cut-off: ${fooled} of ${tries}`);
+  assert(fooled > tries * 0.4);
+}
 // Meeting nose to nose: the player survives, whoever is bigger.
 function headOn() {
   for (const [mass, off] of [[20, 0], [900, 0], [900, 9], [5000, -9]]) {
@@ -108,10 +129,11 @@ function ecosystem() {
   }
   console.log(log.join('\n') + `\ndeaths while ${JSON.stringify(modes)}, mean life ${(life / dead).toFixed(0)}s, boosting ${(100 * boosting / seen).toFixed(0)}% of time, circling ${(100 * coils / seen).toFixed(1)}% (closed ${(100 * shut / (coils || 1)).toFixed(0)}% of that), ${coilKills} circled to death, wall ${w.stats.wall}, food ${w.food.length}, step avg ${(total / n).toFixed(2)}ms worst ${worst.toFixed(1)}ms\n`);
   assert(w.eels.length > 40 && w.stats.deaths > mins * 4 && w.stats.wall <= w.stats.deaths * 0.2);
+  assert(w.eels.filter(e => e.mass < 300).length > w.eels.length * 0.6, 'most eels are small');
   for (const e of w.eels) assert(Number.isFinite(e.x + e.y + e.mass));
 }
 
-const parts = { rules: () => { rules(); headOn(); glide(); tailKeepsMoving(); bigEelsStaySmooth(); }, ecosystem };
+const parts = { rules: () => { rules(); headOn(); glide(); tailKeepsMoving(); bigEelsStaySmooth(); botsCanBeTricked(); }, ecosystem };
 if (parts[process.argv[2]]) parts[process.argv[2]]();
 else {
   // Independent parts, run side by side.

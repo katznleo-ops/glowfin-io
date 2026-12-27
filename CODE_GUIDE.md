@@ -21,6 +21,9 @@ Good ones to try first:
 | Swimming and boost speed | `movement.speed`, `movement.boostSpeed` |
 | How fast circles shrink | `movement.bodyDrag` |
 | How many bots, and how mean | `world.bots`, `bots.maxHunters`, `bots.huntChance` |
+| How easy bots are to trick | `bots.distractedEvery`, `bots.distractedTime` |
+| How big bots get | `bots.sizeLimit`, `bots.bigBotChance` |
+| How gently bots steer | `bots.smoothness`, `bots.turnEffort` |
 | How far you can see | `camera.viewWidth` and `viewHeight` |
 | Everything faster or slower | `gameSpeed` |
 

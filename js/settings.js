@@ -30,7 +30,7 @@ const SETTINGS = {
     burn: 6,              // SIZE LOST per second of boosting
     burnBySize: 0.0035,     // extra loss for big eels (0.0035 = 0.35% of size per second)
     dropShare: 0.8,         // how much of that is left behind as food (0 to 1)
-    dropEvery: 0.9,         // size of each piece left behind (higher = fewer, bigger)
+    dropEvery: 2.2,         // size of each piece left behind (higher = fewer pieces, each worth more)
     glowUp: 8,              // how fast the light comes on
     glowDown: 4.5           // how fast it fades (keep close to slowDown)
   },
@@ -40,7 +40,7 @@ const SETTINGS = {
     radius: 4300,           // distance from the middle to the deadly rim
     startSafeTime: 1.2,     // seconds a new eel cannot crash into others
     bots: 52,               // number of computer eels (more = slower game)
-    food: 2500,             // number of ordinary orbs
+    food: 2500,             // number of ground orbs (food from eels is extra)
     lanternfish: 9,         // number of little fish that swim away
     // The mix of bots when the page opens. shares: 2% giants, 5% large,
     // 18% medium, the rest small. Then the size range for each group.
@@ -161,9 +161,9 @@ const SETTINGS = {
   look: {
     // Each orb's size on screen = smallest + growth * square root of its value,
     // and the growth part stops at `most`. Eating is not affected.
-    groundFood: { smallest: 8, growth: 18, most: 62, scale: 1 },   // SIZE OF GROUND FOOD
+    groundFood: { smallest: 11, growth: 19, most: 62, scale: 1 },   // SIZE OF GROUND FOOD
     deathFood:  { smallest: 24, growth: 11, most: 44, scale: 1 },   // SIZE OF FOOD FROM DEAD EELS
-    boostFood:  { smallest: 8, growth: 18, most: 62, scale: 1 },   // SIZE OF FOOD LEFT BY BOOSTING
+    boostFood:  { smallest: 7, growth: 6, most: 14, scale: 1 },    // SIZE OF FOOD LEFT BY BOOSTING
     // Quick way: change only scale. 0.5 = half the size, 2 = double.
     // WHAT FOOD FROM DEAD EELS LOOKS LIKE. Pick one, keeping the quotes:
     //   'plankton'  the same shapes as ground food, but really bright

@@ -130,6 +130,9 @@ function ecosystem() {
   console.log(log.join('\n') + `\ndeaths while ${JSON.stringify(modes)}, mean life ${(life / dead).toFixed(0)}s, boosting ${(100 * boosting / seen).toFixed(0)}% of time, circling ${(100 * coils / seen).toFixed(1)}% (closed ${(100 * shut / (coils || 1)).toFixed(0)}% of that), ${coilKills} circled to death, wall ${w.stats.wall}, food ${w.food.length}, step avg ${(total / n).toFixed(2)}ms worst ${worst.toFixed(1)}ms\n`);
   assert(w.eels.length > 40 && w.stats.deaths > mins * 4 && w.stats.wall <= w.stats.deaths * 0.2);
   assert(w.eels.filter(e => e.mass < 300).length > w.eels.length * 0.6, 'most eels are small');
+  const boostFood = w.food.filter(f => f.hue < 0 && !f.loot).length;
+  console.log(`ground food ${w.groundCount}, boost food ${boostFood}`);
+  assert(w.groundCount > boostFood * 2, 'ground food outnumbers boost food');
   for (const e of w.eels) assert(Number.isFinite(e.x + e.y + e.mass));
 }
 

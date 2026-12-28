@@ -180,7 +180,7 @@
       this.skins = opts.skins || CFG.look.skins.length;
       this.time = 0; this.nextId = 1;
       this.eels = []; this.byId = new Map(); this.player = null;
-      this.food = []; this.eating = []; this.fading = []; this.darters = [];
+      this.food = []; this.groundCount = 0; this.eating = []; this.fading = []; this.darters = [];
       this.fcells = Array.from({ length: FCOLS * FCOLS }, () => []);
       this.fsum = new Float32Array(FCOLS * FCOLS);
       this.head = new Int32Array(BCOLS * BCOLS);
@@ -211,11 +211,13 @@
       const c = this.fcell(x, y);
       const f = { x, y, v, hue, loot, c, seed: Math.random() * 1000, born: this.time, by: null, t: 0 };
       this.food.push(f); f.i = this.food.length - 1;
+      if (hue >= 0) this.groundCount++;        // food from eels has a hue below 0
       this.fcells[c].push(f); this.fsum[c] += v;
       return f;
     }
     // Take an orb out of the sea.
     removeFood(f) {
+      if (f.hue >= 0) this.groundCount--;
       const last = this.food.pop();
       if (last !== f) { this.food[f.i] = last; last.i = f.i; }
       const cell = this.fcells[f.c], k = cell.indexOf(f);
@@ -544,7 +546,8 @@
         this.spawnBot(Math.random() < CFG.bots.bigRespawnChance ? rand(...CFG.bots.bigRespawnSize) : rand(...CFG.bots.respawnSize), false);
       }
       this.fading = this.fading.filter(e => t - e.diedAt < CFG.death.breakUpTime + CFG.death.pieceFade + 0.09);
-      for (let i = 0; i < 5 && this.food.length < this.foodTarget; i++) this.spawnFood();
+      // Refill ground food. Food from eels is extra and does not count.
+      for (let i = 0; i < 8 && this.groundCount < this.foodTarget; i++) this.spawnFood();
     }
 
     // True when two eels meet nose to nose.

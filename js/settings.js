@@ -18,7 +18,7 @@ const SETTINGS = {
     slowDown: 4,            // THE GLIDE after a boost (higher = stops sooner, lower = longer glide)
     turnSpeed: 6,           // how sharply eels turn (higher = tighter)
     bigTurnPenalty: 0.045,  // how much worse big eels turn (0 = no difference)
-    bodyDrag: 0.6,          // how much circles shrink: 0 = never, 1 = very quickly
+    bodyDrag: 0.7,          // how much circles shrink: 0 = never, 1 = very quickly
     minTailSpeed: 0.6,      // slowest the tail may ever go, as a share of head speed (0 to 0.9)
     tightestCircle: 2,      // circles stop shrinking at this many body widths
     steerResponse: 16       // how quickly steering reacts (lower = heavier, lazier)
@@ -27,7 +27,7 @@ const SETTINGS = {
   /* ---------- boosting ---------- */
   boost: {
     minSize: 12,            // you cannot boost at or below this size
-    burn: 3.5,              // SIZE LOST per second of boosting
+    burn: 6,              // SIZE LOST per second of boosting
     burnBySize: 0.0035,     // extra loss for big eels (0.0035 = 0.35% of size per second)
     dropShare: 0.8,         // how much of that is left behind as food (0 to 1)
     dropEvery: 0.9,         // size of each piece left behind (higher = fewer, bigger)
@@ -52,14 +52,14 @@ const SETTINGS = {
 
   /* ---------- size and growth ---------- */
   eel: {
-    startSize: 16,          // your size at the start
+    startSize: 12,          // your size at the start
     baseLength: 110,        // length = baseLength + lengthGain * size ^ lengthCurve
     lengthGain: 11,
     lengthCurve: 0.78,
     baseThickness: 8,       // thickness works the same way
     thicknessGain: 2.2,
     thicknessCurve: 0.3,
-    maxThickness: 46,       // eels never get thicker than this
+    maxThickness: 50,       // eels never get thicker than this
     growSpeed: 2.6,         // how fast you visibly grow after eating (lower = smoother)
     tailLength: 0.45,       // share of the body that narrows into the tail (max 420 long)
     tailThickness: 0.16,    // thickness at the very tip (1 = no narrowing)
@@ -80,7 +80,7 @@ const SETTINGS = {
     remainsSpacing: 16,     // gap between pieces (lower = more, smaller pieces)
     remainsMax: 380,        // most pieces from one eel
     lanternfishValue: 30,   // what catching a lanternfish is worth
-    lanternfishSpeed: 370,  // how fast it flees
+    lanternfishSpeed: 400,  // how fast it flees
     lanternfishCalmSpeed: 70,   // how fast it swims when nobody is near
     lanternfishFear: 220,   // how close you get before it flees
     patchSize: 90,          // how spread out a patch is
@@ -100,7 +100,7 @@ const SETTINGS = {
 
   /* ---------- bots ---------- */
   bots: {
-    skill: [0.45, 1],       // how well they dodge (0 = badly, 1 = best)
+    skill: [0.5, 1],       // how well they dodge (0 = badly, 1 = best)
     aggression: 0.4,        // extra attacks from bold bots (0 = every bot equally calm)
     maxHunters: 2,          // how many may attack you at once (0 = none)
     huntChance: 0.08,       // how readily they attack (try 0 to 0.5)
@@ -111,11 +111,11 @@ const SETTINGS = {
     dodgeRange: 180,        // how far ahead they look for danger
     caution: 22,            // how much space they keep from others
     reactionTime: 0.035,    // seconds between steering decisions (higher = slower reactions)
-    mistakes: 0.03,         // how often clumsy bots stop paying attention
+    mistakes: 0.1,         // how often clumsy bots stop paying attention
     // Every bot, even a sharp one, sometimes fails to see YOU coming: it does
     // not notice you cutting in front of it or circling it.
     distractedEvery: [3, 9],     // seconds between those moments (lower = easier to trick)
-    distractedTime: [1.5, 3],    // how long each one lasts (higher = easier to trick)
+    distractedTime: [1.5, 5],    // how long each one lasts (higher = easier to trick)
     unseenLength: 350,           // how much of you, from the nose back, it misses (higher = easier)
     turnEffort: 0.7,        // how much of their turning ability they use when calm (0 to 1)
     smoothness: 7,          // how gently they start and stop turning (lower = gentler)
@@ -125,9 +125,9 @@ const SETTINGS = {
     circleChance: 0.8,      // chance that a big bot circles instead of cutting in front
     circleMinLength: 800,   // how long a bot must be to try circling
     circleTime: [8, 14],    // seconds it keeps circling
-    circleTighten: 0.09,    // how fast the circle closes
+    circleTighten: 0.1,    // how fast the circle closes
     sprintForFood: 15,      // food value worth a sprint (lower = boost more often)
-    stamina: 2.2,           // longest food sprint in seconds
+    stamina: 4,           // longest food sprint in seconds
     staminaRecovery: 0.45,  // how fast they get their breath back
     respawnDelay: [1, 5],   // seconds until a dead bot is replaced
     respawnSize: [16, 40],
@@ -214,6 +214,7 @@ const SETTINGS = {
       { name: 'Kelp', bands: ['#5fa83a', '#5fa83a', '#7fc24a', '#3d7f3c'], spot: '#f1ffb0', fin: '#a7e86a' },
       { name: 'Midnight', bands: ['#33418c', '#33418c', '#2a3270', '#33418c'], spot: '#ff8fd8', fin: '#7487f0' },
       { name: 'Sunset', bands: ['#f2a03d', '#ef7550', '#dc4f74', '#a5479a', '#dc4f74', '#ef7550'], spot: '#fff3cf', fin: '#ffb27a' }
+      { name: 'Rainbow', bands: ['#E40303', '#FF8C00', '#FFED00', '#008026', '#004CFF', '#732982'], spot: '#ffffff', fin: '#000000' }
     ]
   }
 };

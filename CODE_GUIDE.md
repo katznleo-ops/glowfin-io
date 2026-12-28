@@ -21,6 +21,7 @@ Good ones to try first:
 | Glide after a boost | `movement.slowDown` (higher stops sooner) |
 | Swimming and boost speed | `movement.speed`, `movement.boostSpeed` |
 | How fast circles shrink | `movement.bodyDrag` |
+| How much circles shrink while boosting | `movement.boostBodyDrag` and `movement.boostMinTailSpeed` |
 | How many bots, and how mean | `world.bots`, `bots.maxHunters`, `bots.huntChance` |
 | How easy bots are to trick | `bots.distractedEvery`, `bots.distractedTime` |
 | How big bots get | `bots.sizeLimit`, `bots.bigBotChance` |

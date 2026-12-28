@@ -19,7 +19,9 @@ const SETTINGS = {
     turnSpeed: 6,           // how sharply eels turn (higher = tighter)
     bigTurnPenalty: 0.045,  // how much worse big eels turn (0 = no difference)
     bodyDrag: 0.7,          // how much circles shrink: 0 = never, 1 = very quickly
+    boostBodyDrag: 3.5,     // the same, while boosting (above about 4, big eels' tails can stall)
     minTailSpeed: 0.6,      // slowest the tail may ever go, as a share of head speed (0 to 0.9)
+    boostMinTailSpeed: 0.37, // the same, while boosting (lower = circles shrink more; keep above 0.35)
     tightestCircle: 2,      // circles stop shrinking at this many body widths
     steerResponse: 16       // how quickly steering reacts (lower = heavier, lazier)
   },
@@ -27,7 +29,7 @@ const SETTINGS = {
   /* ---------- boosting ---------- */
   boost: {
     minSize: 12,            // you cannot boost at or below this size
-    burn: 6,              // SIZE LOST per second of boosting
+    burn: 6,                // SIZE LOST per second of boosting
     burnBySize: 0.0035,     // extra loss for big eels (0.0035 = 0.35% of size per second)
     dropShare: 0.8,         // how much of that is left behind as food (0 to 1)
     dropEvery: 2.2,         // size of each piece left behind (higher = fewer pieces, each worth more)

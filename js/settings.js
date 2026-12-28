@@ -169,6 +169,11 @@ const SETTINGS = {
     //   'plankton'  the same shapes as ground food, but really bright
     //   'pearl'     big round pearls with a white rim
     deathFoodStyle: 'plankton',
+    // COLOUR OF FOOD FROM EELS (when they die or boost). Pick one:
+    //   'body'      matches the eel's body, stripe by stripe
+    //   'fin'       matches the eel's fins
+    //   '#ff0000'   or any single colour, for all eels
+    eelFoodColour: 'body',
     orbBrightness: 0.55,    // ground food, 0 to 0.85
     remainsBrightness: 0.86,    // food from dead eels, 0 to 0.86
     orbTwinkle: 2.4,        // how fast ground food flickers

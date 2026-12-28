@@ -98,7 +98,7 @@
   }
 
   const A = {
-    skins: SKINS.map(s => ({ ...s, membrane: mix(s.fin, '#0a2433', 0.66), tones: tones(s), food: [0, 1, 2, 3].map(f => planktonSprite(s.fin, f, true)), glow: glowSprite(s.fin), halo: haloSprite(s.fin), dot: glowSprite(s.spot) })),
+    skins: SKINS.map(s => ({ ...s, membrane: mix(s.fin, '#0a2433', 0.66), tones: tones(s), glow: glowSprite(s.fin), halo: haloSprite(s.fin), dot: glowSprite(s.spot) })),
     food: HUES.map(h => [0, 1, 2, 3].map(f => planktonSprite(h, f))),
     glows: HUES.map(glowSprite), bed: seabed()
   };
@@ -110,7 +110,21 @@
     rows.forEach((row, y) => row.forEach((im, x) => g.drawImage(im, x * CELL, y * CELL)));
     return c;
   }
-  A.foodSheet = foodSheet(A.food.concat(A.skins.map(s => s.food)));
+  // Food from eels: one row of pictures for each body stripe of each pattern.
+  // Dark colours cannot glow, so they are turned up without changing the colour.
+  function eelFoodColour(sk, band) {
+    const pick = CFG.look.eelFoodColour, c = pick === 'body' ? band : pick === 'fin' ? sk.fin : pick;
+    const rgb = [1, 3, 5].map(i => parseInt(c.substr(i, 2), 16)), most = Math.max(...rgb);
+    if (most === 0) return '#8a93a0';       // black has no colour to turn up
+    const up = Math.max(1, 235 / most);
+    return '#' + rgb.map(v => Math.round(v * up).toString(16).padStart(2, '0')).join('');
+  }
+  const rows = A.food.slice();
+  for (const sk of A.skins) {
+    sk.foodRow = rows.length;
+    for (const band of sk.bands) rows.push([0, 1, 2, 3].map(f => planktonSprite(eelFoodColour(sk, band), f, true)));
+  }
+  A.foodSheet = foodSheet(rows);
 
   // Round pieces used when a dead eel breaks up.
   for (const sk of A.skins) {
@@ -295,7 +309,7 @@
       const grow = ease(age);
       if (f.sx !== undefined) { const m = ease(clamp((t - f.born) / CFG.death.foodDriftTime, 0, 1)); x = f.sx + (x - f.sx) * m; y = f.sy + (y - f.sy) * m; }
       const s = foodSize(f) * k * grow * (0.92 + 0.14 * Math.sin(t * 3 + f.seed));
-      const row = f.hue < 0 ? HUES.length - 1 - f.hue : f.hue, a = f.seed + t * CFG.look.orbSpin * (f.seed % 2 < 1 ? 1 : -1), c = Math.cos(a) * z, sn = Math.sin(a) * z;
+      const row = f.hue < 0 ? A.skins[-1 - f.hue].foodRow + (f.band || 0) : f.hue, a = f.seed + t * CFG.look.orbSpin * (f.seed % 2 < 1 ? 1 : -1), c = Math.cos(a) * z, sn = Math.sin(a) * z;
       g.globalAlpha = age * (f.loot ? CFG.look.remainsBrightness + 0.14 * Math.sin(t * CFG.look.remainsTwinkle + f.seed * 3) : CFG.look.orbBrightness + 0.12 * Math.sin(t * CFG.look.orbTwinkle + f.seed * 3));
       g.setTransform(c, sn, -sn, c, w / 2 + (x - cam.x) * z, h / 2 + (y - cam.y) * z);
       g.drawImage(A.foodSheet, ((f.seed | 0) & 3) * CELL, row * CELL, CELL, CELL, -s, -s, s * 2, s * 2);

@@ -68,6 +68,11 @@
   const MX = [], MY = [], BEND = [], SUM = [];   // scratch space for follow()
 
   /* ---------- one eel ---------- */
+  // Which body stripe is at distance d behind the head (same sizes as in eel() in render.js).
+  function bandAt(e, d) {
+    return Math.floor(d / Math.max(5, e.r * 0.36, e.len / 4000) / 6) % CFG.look.skins[e.skin].bands.length;
+  }
+
   class Eel {
     constructor(id, x, y, ang, mass, skin, name) {
       this.id = id; this.x = x; this.y = y; this.ang = ang; this.want = ang;
@@ -294,6 +299,7 @@
         const u = Math.random(), f = this.addFood(x * k, y * k, v * (0.4 + 1.8 * u * u), -1 - e.skin, true);
         // Released as the dissolve passes this part of the body, drifting out to rest.
         f.born = this.time + dissolveAt((i + 0.5) / n) + 0.04; f.sx = o.x; f.sy = o.y;
+        f.band = bandAt(e, e.len * (i + 0.5) / n);
       }
       this.events.push({ type: 'death', eel: e, by });
       if (!e.isPlayer) this.respawns.push(this.time + rand(...CFG.bots.respawnDelay));
@@ -572,7 +578,7 @@
         e.mass -= burn; e.dropAcc += burn * CFG.boost.dropShare;
         if (e.dropAcc > CFG.boost.dropEvery + e.mass * 0.0008) {
           const o = e.at(e.len, {});
-          if (Math.hypot(o.x, o.y) < WORLD_R - 20) this.addFood(o.x + rand(-6, 6), o.y + rand(-6, 6), e.dropAcc, -1 - e.skin, false);
+          if (Math.hypot(o.x, o.y) < WORLD_R - 20) this.addFood(o.x + rand(-6, 6), o.y + rand(-6, 6), e.dropAcc, -1 - e.skin, false).band = (Math.random() * CFG.look.skins[e.skin].bands.length) | 0;
           e.dropAcc = 0;
         }
       }

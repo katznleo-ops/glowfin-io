@@ -28,7 +28,7 @@
 
   // Internal values. Changing these can break things.
   const SP = 9; // distance between body points
-  const BCELL = Math.max(100, CFG.eel.maxThickness * 2 + 8); // size of a square in the body lookup grid
+  const BCELL = 108; // size of a square in the body lookup grid
   const FCELL = 150; // size of a square in the food lookup grid
   const HALF = WORLD_R + 300;
   const BCOLS = Math.ceil((HALF * 2) / BCELL);
@@ -673,6 +673,9 @@
     // Note where every piece of every body is, so crashes are quick to check.
     buildGrid() {
       this.head.fill(-1);
+      // How many squares away to look for bodies: 1, or more while a really thick eel is around.
+      const thickest = this.eels.reduce((most, e) => Math.max(most, e.r), 0);
+      this.look = Math.ceil(Math.max(1, thickest * 2 + 8) / BCELL);
       let n = 0;
       for (const e of this.eels) {
         const last = e.px.length;
@@ -711,14 +714,15 @@
     // Gap to the closest foreign body near (x, y); hitId is set to its owner.
     // unseen: an eel whose newest stretch of body should be overlooked (see thinkBot).
     gap(x, y, self, unseen) {
-      let best = BCELL;
+      const look = this.look;
+      let best = BCELL * look;
       this.hitId = 0;
       const cx = ((x + HALF) / BCELL) | 0;
       const cy = ((y + HALF) / BCELL) | 0;
-      const x0 = Math.max(0, cx - 1);
-      const x1 = Math.min(BCOLS - 1, cx + 1);
-      const y0 = Math.max(0, cy - 1);
-      const y1 = Math.min(BCOLS - 1, cy + 1);
+      const x0 = Math.max(0, cx - look);
+      const x1 = Math.min(BCOLS - 1, cx + look);
+      const y0 = Math.max(0, cy - look);
+      const y1 = Math.min(BCOLS - 1, cy + look);
       for (let j = y0; j <= y1; j++) {
         for (let i = x0; i <= x1; i++) {
           for (let p = this.head[j * BCOLS + i]; p >= 0; p = this.nxt[p]) {

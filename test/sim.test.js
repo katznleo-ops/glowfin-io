@@ -126,6 +126,31 @@ function curvesStraighten() {
   }
 }
 
+// However thick an eel is, touching its side must count as a crash.
+function thickEelsAreSolid() {
+  for (const mass of [400, 20000, 200000]) {
+    const w = new World({ bots: 0, food: 0 });
+    const p = w.spawnPlayer('p', 0);
+    const big = w.spawnBot(mass, true);
+    big.mass = big.shown = mass;
+    big.resize();
+    big.x = 1500;
+    big.y = 0;
+    big.ang = 0;
+    big.layPath(false);
+    p.x = 900;
+    p.y = 0;
+    w.buildGrid();
+    const near = w.gap(900, big.r + 5, p.id);
+    const inside = w.gap(900, big.r * 0.8, p.id);
+    console.log(
+      `thickness ${big.r.toFixed(0)}: gap beside ${near.toFixed(0)}, inside ${inside.toFixed(0)}`
+    );
+    assert(Math.abs(near - 5) < big.r * 0.1 + 3, `side of an eel of size ${mass} is found`);
+    assert(inside < 0, `inside of an eel of size ${mass} counts as touching`);
+  }
+}
+
 // Boosted circles must shrink clearly too, for small and big eels.
 function boostedCirclesShrink() {
   for (const mass of [60, 400, 3000]) {
@@ -472,6 +497,7 @@ const parts = {
     headOn();
     glide();
     tailKeepsMoving();
+    thickEelsAreSolid();
     curvesStraighten();
     boostedCirclesShrink();
     bigEelsStaySmooth();

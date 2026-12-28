@@ -32,7 +32,7 @@ const SETTINGS = {
     burn: 8,                // SIZE LOST per second of boosting
     burnBySize: 0.0035,     // extra loss for big eels (0.0035 = 0.35% of size per second)
     dropShare: 1,         // how much of that is left behind as food (0 to 1)
-    dropEvery: 1.3,         // size of each piece left behind (higher = fewer pieces, each worth more)
+    dropEvery: 0.7,         // size of each piece left behind (higher = fewer pieces, each worth more)
     glowUp: 8,              // how fast the light comes on
     glowDown: 4.5           // how fast it fades (keep close to slowDown)
   },

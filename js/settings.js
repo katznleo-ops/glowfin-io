@@ -204,17 +204,17 @@ const SETTINGS = {
     // spot: the light spots and eyes. fin: fins, glow and food colour.
     // Copy a line to add your own pattern.
     skins: [
-      { name: 'Lagoon', bands: ['#19b7a4', '#19b7a4', '#19b7a4', '#0f8f94'], spot: '#d4fff0', fin: '#4ff0d8' },
-      { name: 'Ember', bands: ['#f0603a', '#f0603a', '#f08a3a', '#f0603a'], spot: '#ffe9a8', fin: '#ffa55c' },
-      { name: 'Orchid', bands: ['#a45be0', '#a45be0', '#c97bea', '#7d45c4'], spot: '#ffd9fb', fin: '#dc9bff' },
-      { name: 'Lemon moray', bands: ['#ecc437', '#ecc437', '#54441c'], spot: '#fffbd1', fin: '#ffe574' },
-      { name: 'Banded krait', bands: ['#e7eef0', '#e7eef0', '#27354a', '#27354a'], spot: '#8fe3ff', fin: '#b9d6e8' },
-      { name: 'Reef', bands: ['#2f7bea', '#2f7bea', '#2f7bea', '#ff9b45'], spot: '#dff1ff', fin: '#6fb0ff' },
-      { name: 'Rosefin', bands: ['#ee5d8f', '#ee5d8f', '#f7a0b8'], spot: '#fff0d6', fin: '#ff9fc0' },
-      { name: 'Kelp', bands: ['#5fa83a', '#5fa83a', '#7fc24a', '#3d7f3c'], spot: '#f1ffb0', fin: '#a7e86a' },
-      { name: 'Midnight', bands: ['#33418c', '#33418c', '#2a3270', '#33418c'], spot: '#ff8fd8', fin: '#7487f0' },
-      { name: 'Sunset', bands: ['#f2a03d', '#ef7550', '#dc4f74', '#a5479a', '#dc4f74', '#ef7550'], spot: '#fff3cf', fin: '#ffb27a' }
-      { name: 'Rainbow', bands: ['#E40303', '#FF8C00', '#FFED00', '#008026', '#004CFF', '#732982'], spot: '#ffffff', fin: '#000000' }
+      { name: 'Lagoon', bands: ['#19b7a4', '#19b7a4', '#19b7a4', '#0f8f94'], spot: '#d4fff0', fin: '#ffffff' },
+      { name: 'Ember', bands: ['#f0603a', '#f0603a', '#f08a3a', '#f0603a'], spot: '#ffe9a8', fin: '#ffffff' },
+      { name: 'Orchid', bands: ['#a45be0', '#a45be0', '#c97bea', '#7d45c4'], spot: '#ffd9fb', fin: '#ffffff' },
+      { name: 'Lemon moray', bands: ['#ecc437', '#ecc437', '#54441c'], spot: '#fffbd1', fin: '#ffffff' },
+      { name: 'Banded krait', bands: ['#e7eef0', '#e7eef0', '#27354a', '#27354a'], spot: '#8fe3ff', fin: '#ffffff' },
+      { name: 'Reef', bands: ['#2f7bea', '#2f7bea', '#2f7bea', '#ff9b45'], spot: '#dff1ff', fin: '#ffffff' },
+      { name: 'Rosefin', bands: ['#ee5d8f', '#ee5d8f', '#f7a0b8'], spot: '#fff0d6', fin: '#ffffff' },
+      { name: 'Kelp', bands: ['#5fa83a', '#5fa83a', '#7fc24a', '#3d7f3c'], spot: '#f1ffb0', fin: '#ffffff' },
+      { name: 'Midnight', bands: ['#33418c', '#33418c', '#2a3270', '#33418c'], spot: '#ff8fd8', fin: '#ffffff' },
+      { name: 'Sunset', bands: ['#f2a03d', '#ef7550', '#dc4f74', '#a5479a', '#dc4f74', '#ef7550'], spot: '#fff3cf', fin: '#ffffff' },
+      { name: 'Rainbow', bands: ['#E40303', '#FF8C00', '#FFED00', '#008026', '#004CFF', '#732982'], spot: '#ffffff', fin: '#ffffff' }
     ]
   }
 };

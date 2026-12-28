@@ -22,6 +22,9 @@ const SETTINGS = {
     boostBodyDrag: 3.5,     // the same, while boosting (above about 4, big eels' tails can stall)
     minTailSpeed: 0.6,      // slowest the tail may ever go, as a share of head speed (0 to 0.9)
     boostMinTailSpeed: 0.37, // the same, while boosting (lower = circles shrink more; keep above 0.35)
+    straighten: 4,          // how strongly gentle curves pull themselves straight (0 = only as much as bodyDrag does)
+    growTailSlow: 0.25,     // most the tail slows down to let the eel get longer, as a share of head speed
+    growMinTailSpeed: 0.3,  // slowest the tail may go when growing and circling at the same time
     tightestCircle: 2,      // circles stop shrinking at this many body widths
     steerResponse: 16       // how quickly steering reacts (lower = heavier, lazier)
   },
@@ -31,7 +34,7 @@ const SETTINGS = {
     minSize: 12,            // you cannot boost at or below this size
     burn: 8,                // SIZE LOST per second of boosting
     burnBySize: 0.0035,     // extra loss for big eels (0.0035 = 0.35% of size per second)
-    dropShare: 1,         // how much of that is left behind as food (0 to 1)
+    dropShare: 1,           // how much of that is left behind as food (0 to 1)
     dropEvery: 0.7,         // size of each piece left behind (higher = fewer pieces, each worth more)
     glowUp: 8,              // how fast the light comes on
     glowDown: 4.5           // how fast it fades (keep close to slowDown)

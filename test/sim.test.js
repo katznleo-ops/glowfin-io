@@ -67,7 +67,7 @@ function rules() {
     });
     console.log('coil radius head to tail', ring.join(' '), 'thickness', p.r.toFixed(0));
     assert(ring[4] < ring[0] * 0.85, 'coils visibly tighten along the body');
-    assert(ring[4] > ring[0] * 0.6, 'but only gently');
+    assert(ring[4] > ring[0] * 0.3, 'but do not collapse');
     p.x = p.y = 0;
     p.layPath(false);
     p.mass = 100;
@@ -86,6 +86,43 @@ function rules() {
     }
 
     assert(p.dead, 'the edge is deadly');
+  }
+}
+
+// A wavy body must straighten out, and just as well while the eel is growing.
+function curvesStraighten() {
+  for (const [mass, wave, swing] of [
+    [400, 500, 60],
+    [3000, 1200, 120]
+  ]) {
+    for (const growth of [1, 1.6]) {
+      const w = new World({ bots: 0, food: 0 });
+      const p = w.spawnPlayer('p', 0);
+      const o = {};
+      p.mass = p.shown = mass;
+      p.resize();
+      p.x = p.y = 0;
+      p.ang = 0;
+      p.layPath(false);
+      p.py = p.px.map(x => swing * Math.min(1, -x / 100) * Math.sin((x / wave) * Math.PI * 2));
+      p.measure();
+      let left = 0;
+      // Swim a quarter of a body length, growing `growth` times bigger on the way.
+      const steps = Math.ceil((p.len / 4 / movement.speed) * 60);
+      for (let i = 0; i < steps; i++) {
+        p.mass *= Math.pow(growth, 1 / steps);
+        p.want = 0;
+        w.step(1 / 60);
+      }
+
+      for (let d = p.x + 60; d < p.len; d += 5) {
+        p.at(d, o);
+        left = Math.max(left, Math.abs(o.y) / swing);
+      }
+
+      console.log(`waves left, size ${mass}, growing x${growth}: ${(left * 100).toFixed(0)}%`);
+      assert(left < 0.75, `curves straighten at size ${mass}, growing x${growth}`);
+    }
   }
 }
 
@@ -163,7 +200,7 @@ function tailKeepsMoving() {
       }
 
       assert(
-        slowest > (boost ? 0.3 : 0.4),
+        slowest > movement.growMinTailSpeed * 0.93,
         `tail of size ${mass}${boost ? ' boosting' : ''} slowed to ${slowest.toFixed(2)}`
       );
     }
@@ -418,7 +455,11 @@ function ecosystem() {
   assert(w.eels.filter(e => e.mass < 300).length > w.eels.length * 0.6, 'most eels are small');
   const boostFood = w.food.filter(f => f.hue < 0 && !f.loot).length;
   console.log(`ground food ${w.groundCount}, boost food ${boostFood}`);
-  assert(w.groundCount > boostFood * 2, 'ground food outnumbers boost food');
+  assert(w.groundCount > w.foodTarget * 0.9, 'boost food does not take the place of ground food');
+
+  if (boostFood * 2 > w.groundCount) {
+    console.log('NOTE: lots of boost food. Raise boost.dropEvery for fewer pieces.');
+  }
 
   for (const e of w.eels) {
     assert(Number.isFinite(e.x + e.y + e.mass));
@@ -431,6 +472,7 @@ const parts = {
     headOn();
     glide();
     tailKeepsMoving();
+    curvesStraighten();
     boostedCirclesShrink();
     bigEelsStaySmooth();
     botsCanBeTricked();

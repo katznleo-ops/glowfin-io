@@ -29,10 +29,10 @@ const SETTINGS = {
   /* ---------- boosting ---------- */
   boost: {
     minSize: 12,            // you cannot boost at or below this size
-    burn: 6,                // SIZE LOST per second of boosting
+    burn: 8,                // SIZE LOST per second of boosting
     burnBySize: 0.0035,     // extra loss for big eels (0.0035 = 0.35% of size per second)
-    dropShare: 0.8,         // how much of that is left behind as food (0 to 1)
-    dropEvery: 2.2,         // size of each piece left behind (higher = fewer pieces, each worth more)
+    dropShare: 1,         // how much of that is left behind as food (0 to 1)
+    dropEvery: 1.3,         // size of each piece left behind (higher = fewer pieces, each worth more)
     glowUp: 8,              // how fast the light comes on
     glowDown: 4.5           // how fast it fades (keep close to slowDown)
   },
@@ -165,7 +165,7 @@ const SETTINGS = {
     // and the growth part stops at `most`. Eating is not affected.
     groundFood: { smallest: 11, growth: 19, most: 62, scale: 1 },   // SIZE OF GROUND FOOD
     deathFood:  { smallest: 24, growth: 11, most: 44, scale: 1 },   // SIZE OF FOOD FROM DEAD EELS
-    boostFood:  { smallest: 7, growth: 6, most: 14, scale: 1 },    // SIZE OF FOOD LEFT BY BOOSTING
+    boostFood:  { smallest: 7, growth: 6, most: 14, scale: 1.2 },    // SIZE OF FOOD LEFT BY BOOSTING
     // Quick way: change only scale. 0.5 = half the size, 2 = double.
     // WHAT FOOD FROM DEAD EELS LOOKS LIKE. Pick one, keeping the quotes:
     //   'plankton'  the same shapes as ground food, but really bright

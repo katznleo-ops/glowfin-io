@@ -28,7 +28,7 @@
 
   // Internal values. Changing these can break things.
   const SP = 9; // distance between body points
-  const BCELL = Math.max(100, CFG.eel.maxThickness * 2 + 8); // size of a square in the body lookup grid
+  const BCELL = 108; // size of a square in the body lookup grid
   const FCELL = 150; // size of a square in the food lookup grid
   const HALF = WORLD_R + 300;
   const BCOLS = Math.ceil((HALF * 2) / BCELL);
@@ -226,6 +226,8 @@
 
       // A strong pull on a small eel is done in a few gentle passes, to stay smooth.
       const passes = clamp(Math.ceil(pull / (SP * SP * k * k) / 0.4), 1, 5);
+      // Bigger eels make bigger curves, which need a stronger pull to straighten.
+      const straighten = (M.straighten * this.r) / 12;
       for (let pass = 0; pass < passes; pass++) {
         if (pass) {
           this.measure();
@@ -258,9 +260,15 @@
           const around = Math.abs(SUM[to] - SUM[from - 1]) / (to - from + 1) + 1e-9;
           const room = clamp((1 / around - tight) / ease, 0, 1);
           const corner = bend * tight > 0.5 ? clamp((bend / around - 1.3) * 2, 0, 1) : 0;
+          // 0 on a tight circle, rising to 1 on a wide, gentle curve.
+          const gentle = clamp((1 / around - tight * 1.5) / (tight * 2), 0, 1);
           const share =
-            Math.min(0.4, pull / passes / ((pd[i] - pd[i - k]) * (pd[i + k] - pd[i]) || 1)) *
-            Math.max(room, corner);
+            Math.min(
+              0.4,
+              (pull * (1 + straighten * gentle)) /
+                passes /
+                ((pd[i] - pd[i - k]) * (pd[i + k] - pd[i]) || 1)
+            ) * Math.max(room, corner);
           MX[i] *= share;
           MY[i] *= share;
 
@@ -307,16 +315,27 @@
 
       // Points that have ended up nearly on top of each other are merged.
       let w = 1;
+      let bodyNow = 0;
       for (let i = 1; i < n; i++) {
         if (i === n - 1 || Math.hypot(px[i] - px[w - 1], py[i] - py[w - 1]) > SP * 0.45) {
           px[w] = px[i];
           py[w] = py[i];
           w++;
         }
+
+        if (i === body) {
+          bodyNow = w - 1;
+        }
       }
 
       px.length = py.length = w;
       this.measure();
+      // Merging can shorten the path a touch more. Then the eel gets shorter instead of
+      // its tail stopping, and move() lets it grow back.
+      const extra = before0 - pd[bodyNow] - slack;
+      if (extra > 0) {
+        this.len -= extra;
+      }
     }
 
     // Point at distance d behind the head.
@@ -654,6 +673,9 @@
     // Note where every piece of every body is, so crashes are quick to check.
     buildGrid() {
       this.head.fill(-1);
+      // How many squares away to look for bodies: 1, or more while a really thick eel is around.
+      const thickest = this.eels.reduce((most, e) => Math.max(most, e.r), 0);
+      this.look = Math.ceil(Math.max(1, thickest * 2 + 8) / BCELL);
       let n = 0;
       for (const e of this.eels) {
         const last = e.px.length;
@@ -692,14 +714,15 @@
     // Gap to the closest foreign body near (x, y); hitId is set to its owner.
     // unseen: an eel whose newest stretch of body should be overlooked (see thinkBot).
     gap(x, y, self, unseen) {
-      let best = BCELL;
+      const look = this.look;
+      let best = BCELL * look;
       this.hitId = 0;
       const cx = ((x + HALF) / BCELL) | 0;
       const cy = ((y + HALF) / BCELL) | 0;
-      const x0 = Math.max(0, cx - 1);
-      const x1 = Math.min(BCOLS - 1, cx + 1);
-      const y0 = Math.max(0, cy - 1);
-      const y1 = Math.min(BCOLS - 1, cy + 1);
+      const x0 = Math.max(0, cx - look);
+      const x1 = Math.min(BCOLS - 1, cx + look);
+      const y0 = Math.max(0, cy - look);
+      const y1 = Math.min(BCOLS - 1, cy + look);
       for (let j = y0; j <= y1; j++) {
         for (let i = x0; i <= x1; i++) {
           for (let p = this.head[j * BCOLS + i]; p >= 0; p = this.nxt[p]) {
@@ -1273,9 +1296,11 @@
       const moved = e.speed * dt;
       const M = CFG.movement;
       const slack = moved * (1 - M.minTailSpeed - (M.boostMinTailSpeed - M.minTailSpeed) * e.glow);
-      const longer = Math.min(lengthFor(e.shown) - e.len, slack);
+      // Growing has its own allowance, so curves keep tightening while you eat.
+      const longer = Math.min(lengthFor(e.shown) - e.len, moved * M.growTailSlow);
+      const left = moved * (1 - M.growMinTailSpeed) - Math.max(0, longer);
       e.len += longer;
-      e.follow(moved, slack - Math.max(0, longer));
+      e.follow(moved, Math.min(slack, left));
     }
 
     // A mouthful widens the head a little, then travels down the body.

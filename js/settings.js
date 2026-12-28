@@ -64,7 +64,7 @@ const SETTINGS = {
     baseThickness: 8,       // thickness works the same way
     thicknessGain: 2.2,
     thicknessCurve: 0.3,
-    maxThickness: 50,       // eels never get thicker than this
+    maxThickness: 150,       // eels never get thicker than this
     growSpeed: 2.6,         // how fast you visibly grow after eating (lower = smoother)
     tailLength: 0.45,       // share of the body that narrows into the tail (max 420 long)
     tailThickness: 0.16,    // thickness at the very tip (1 = no narrowing)
